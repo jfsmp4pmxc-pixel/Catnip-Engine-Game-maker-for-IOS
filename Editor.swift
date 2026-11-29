@@ -54,6 +54,7 @@ final class EditorViewController: UIViewController {
 
     // MARK: Views
     let textView = UITextView()
+    private var contentSizeObs: NSKeyValueObservation?
     let mediaHost = UIView()
     var viewer: MediaViewerController?
     let statusBar = UIView()
@@ -217,6 +218,7 @@ final class EditorViewController: UIViewController {
 
         gutter.translatesAutoresizingMaskIntoConstraints = false
         gutter.textView = textView
+        contentSizeObs = textView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.enforceContentWidth() }
         view.addSubview(gutter)
         mediaHost.translatesAutoresizingMaskIntoConstraints = false
         mediaHost.isHidden = true
@@ -582,6 +584,7 @@ final class EditorViewController: UIViewController {
         if SettingsStore.shared.settings.scrollHorizontal {
             let avail = textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right
             if avail > 0, textView.textContainer.size.width < avail { updateScrollExtent() }
+            enforceContentWidth()
         } else { applyWrapWidth() }
         gutter.setNeedsDisplay()
     }
@@ -670,6 +673,19 @@ final class EditorViewController: UIViewController {
             w = max(used + tc.lineFragmentPadding * 2 + 24, avail, 1)
         }
         if abs(tc.size.width - w) > 0.5 { tc.size = CGSize(width: w, height: CGFloat.greatestFiniteMagnitude) }
+        enforceContentWidth()
+    }
+
+    /// UITextView tự đặt `contentSize.width` = bề rộng khung nên không cuộn ngang được dù vùng chữ rộng hơn;
+    /// ép lại bề rộng nội dung theo vùng chữ (gọi sau mỗi lần bố cục).
+    private func enforceContentWidth() {
+        guard SettingsStore.shared.settings.scrollHorizontal else { return }
+        let tv = textView
+        let need = tv.textContainer.size.width + tv.textContainerInset.left + tv.textContainerInset.right
+        let want = max(need, tv.bounds.width)
+        if abs(tv.contentSize.width - want) > 0.5 {
+            tv.contentSize = CGSize(width: want, height: tv.contentSize.height)
+        }
     }
 
     // MARK: Language menu
