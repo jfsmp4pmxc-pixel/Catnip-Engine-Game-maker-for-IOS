@@ -80,6 +80,23 @@ enum DocsCatalog {
             Topic(title: "6. Game loop và va chạm",   file: "docs-sdl-06-game-loop-va-cham", symbol: "6.circle"),
             Topic(title: "7. Game mẫu hoàn chỉnh",   file: "docs-sdl-07-game-mau",     symbol: "7.circle")
         ]),
+        Group(title: "Java (giáo trình đầy đủ)", summary: "Từ biến đến OOP, collections, stream, đa luồng, game", symbol: "cup.and.saucer", topics: [
+            Topic(title: "1. Giới thiệu Java",           file: "docs-java-01-gioi-thieu",       symbol: "1.circle"),
+            Topic(title: "2. Biến, kiểu, toán tử",       file: "docs-java-02-bien-kieu-toan-tu", symbol: "2.circle"),
+            Topic(title: "3. Điều khiển luồng",          file: "docs-java-03-dieu-khien",       symbol: "3.circle"),
+            Topic(title: "4. Phương thức",               file: "docs-java-04-phuong-thuc",      symbol: "4.circle"),
+            Topic(title: "5. Mảng và chuỗi",             file: "docs-java-05-mang-chuoi",       symbol: "5.circle"),
+            Topic(title: "6. Lớp và đối tượng",          file: "docs-java-06-lop-doi-tuong",    symbol: "6.circle"),
+            Topic(title: "7. Kế thừa, đa hình, interface", file: "docs-java-07-ke-thua-interface", symbol: "7.circle"),
+            Topic(title: "8. Enum, record, generics",    file: "docs-java-08-enum-record-generics", symbol: "8.circle"),
+            Topic(title: "9. Collections",               file: "docs-java-09-collections",      symbol: "9.circle"),
+            Topic(title: "10. Ngoại lệ",                 file: "docs-java-10-ngoai-le",         symbol: "10.circle"),
+            Topic(title: "11. Lambda và Stream",         file: "docs-java-11-lambda-stream",    symbol: "11.circle"),
+            Topic(title: "12. File và I/O",              file: "docs-java-12-file-io",          symbol: "12.circle"),
+            Topic(title: "13. Đa luồng",                 file: "docs-java-13-da-luong",         symbol: "13.circle"),
+            Topic(title: "14. Java hiện đại và công cụ", file: "docs-java-14-hien-dai-cong-cu", symbol: "14.circle"),
+            Topic(title: "15. Thực hành: game và bài tập", file: "docs-java-15-thuc-hanh",      symbol: "15.circle")
+        ]),
         Group(title: "Python", summary: "Python native trong Catnip, numpy, pillow", symbol: "chevron.left.slash.chevron.right", topics: [
             Topic(title: "1. Giới thiệu Python",      file: "docs-py-01-gioi-thieu",    symbol: "1.circle"),
             Topic(title: "2. Biến và kiểu dữ liệu",   file: "docs-py-02-bien-kieu",     symbol: "2.circle"),

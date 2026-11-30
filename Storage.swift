@@ -198,7 +198,7 @@ struct FileEntry {
 // MARK: - Project kind
 
 enum ProjectKind: String, Codable, CaseIterable {
-    case love, scratch, python, twoObj, catnip, ui, cpp
+    case love, scratch, python, twoObj, catnip, ui, cpp, java
 
     var displayName: String {
         switch self {
@@ -209,6 +209,7 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .catnip:  return "Catnip Engine"
         case .ui:      return "UI"
         case .cpp:     return "C++"
+        case .java:    return "Java"
         }
     }
 
@@ -218,6 +219,7 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .scratch: return "Dự án bình thường, tự do tạo file"
         case .ui:      return "Giao diện SwiftUI, xem trước tương tác được"
         case .cpp:     return "C++ chạy bằng Clang++ trong app (CLI, console, SDL3)"
+        case .java:    return "Soạn code Java (tô màu cú pháp) và học qua hướng dẫn; chưa có nút Chạy"
         case .python:  return "Python chạy trong shell iSH (CLI); đồ hoạ native đang làm"
         case .twoObj:  return "C2o (Catnip 2oLang, .2o) biên dịch ra mã arm64 và chạy ngay trong app"
         case .catnip:  return "Sắp ra mắt"
@@ -233,11 +235,12 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .catnip:  return "pawprint.fill"
         case .ui:      return "rectangle.on.rectangle"
         case .cpp:     return "terminal"
+        case .java:    return "cup.and.saucer.fill"
         }
     }
 
     /// Chỉ LÖVE và dự án thường dùng được; các loại còn lại là "coming soon".
-    var isAvailable: Bool { self == .love || self == .scratch || self == .ui || self == .cpp || self == .python || self == .twoObj }
+    var isAvailable: Bool { self == .love || self == .scratch || self == .ui || self == .cpp || self == .python || self == .twoObj || self == .java }
     /// Chỉ dự án LÖVE mới có nút Chạy.
     var canRun: Bool { self == .love || self == .cpp || self == .python || self == .twoObj }
     /// Dự án UI có nút Preview (thay cho Chạy).
@@ -259,6 +262,19 @@ enum TwooTemplate {
         msg "Xin chào, " + ten + "!\\n", green;
         msg "Năm sau bạn " + (tuoi + 1) + " tuổi.\\n";
         exit;
+    }
+    """
+}
+
+enum JavaTemplate {
+    static let main = """
+    // Dự án Java — hiện mới là trình soạn thảo (chưa có nút Chạy).
+    // Xem Hướng dẫn → "Java" để học từ cơ bản.
+    public class Main {
+        public static void main(String[] args) {
+            String ten = "Catnip";
+            System.out.println("Xin chào, " + ten + "!");
+        }
     }
     """
 }
@@ -365,6 +381,8 @@ final class ProjectStore {
                 try PythonTemplate.main.write(to: url.appendingPathComponent("main.py"), atomically: true, encoding: .utf8)
             case .twoObj:
                 try TwooTemplate.main.write(to: url.appendingPathComponent("main.2o"), atomically: true, encoding: .utf8)
+            case .java:
+                try JavaTemplate.main.write(to: url.appendingPathComponent("Main.java"), atomically: true, encoding: .utf8)
             case .catnip:
                 break
             }
