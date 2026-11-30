@@ -54,7 +54,10 @@ final class EditorViewController: UIViewController {
 
     // MARK: Views
     let textView = UITextView()
-    private var contentSizeObs: NSKeyValueObservation?
+    /// Cuộn ngang kiểu khối mã Markdown: textView (cuộn dọc) nằm trong một UIScrollView cuộn ngang.
+    private let hScroll = UIScrollView()
+    private var tvWidthFill: NSLayoutConstraint!
+    private var tvWidthFixed: NSLayoutConstraint!
     let mediaHost = UIView()
     var viewer: MediaViewerController?
     let statusBar = UIView()
@@ -214,16 +217,24 @@ final class EditorViewController: UIViewController {
         textView.textContainer.lineFragmentPadding = 4
         textView.delegate = self
         textView.inputAccessoryView = makeAccessoryBar()
-        view.addSubview(textView)
+        hScroll.translatesAutoresizingMaskIntoConstraints = false
+        hScroll.showsVerticalScrollIndicator = false
+        hScroll.alwaysBounceVertical = false
+        hScroll.isDirectionalLockEnabled = true
+        hScroll.addSubview(textView)
+        view.addSubview(hScroll)
 
         gutter.translatesAutoresizingMaskIntoConstraints = false
         gutter.textView = textView
-        contentSizeObs = textView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.enforceContentWidth() }
         view.addSubview(gutter)
         mediaHost.translatesAutoresizingMaskIntoConstraints = false
         mediaHost.isHidden = true
         view.addSubview(mediaHost)
         gutterWidth = gutter.widthAnchor.constraint(equalToConstant: 40)
+        tvWidthFill = textView.widthAnchor.constraint(equalTo: hScroll.frameLayoutGuide.widthAnchor)
+        tvWidthFixed = textView.widthAnchor.constraint(equalToConstant: 1000)
+        tvWidthFixed.isActive = false
+        tvWidthFill.isActive = true
 
         NSLayoutConstraint.activate([
             gutter.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
@@ -236,10 +247,16 @@ final class EditorViewController: UIViewController {
             mediaHost.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             mediaHost.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
-            textView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            textView.leadingAnchor.constraint(equalTo: gutter.trailingAnchor),
-            textView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            textView.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
+            hScroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            hScroll.leadingAnchor.constraint(equalTo: gutter.trailingAnchor),
+            hScroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            hScroll.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+
+            textView.topAnchor.constraint(equalTo: hScroll.contentLayoutGuide.topAnchor),
+            textView.bottomAnchor.constraint(equalTo: hScroll.contentLayoutGuide.bottomAnchor),
+            textView.leadingAnchor.constraint(equalTo: hScroll.contentLayoutGuide.leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: hScroll.contentLayoutGuide.trailingAnchor),
+            textView.heightAnchor.constraint(equalTo: hScroll.frameLayoutGuide.heightAnchor)
         ])
     }
 
@@ -582,9 +599,7 @@ final class EditorViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if SettingsStore.shared.settings.scrollHorizontal {
-            let avail = textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right
-            if avail > 0, textView.textContainer.size.width < avail { updateScrollExtent() }
-            enforceContentWidth()
+            updateScrollExtent()
         } else { applyWrapWidth() }
         gutter.setNeedsDisplay()
     }
@@ -603,14 +618,21 @@ final class EditorViewController: UIViewController {
         if st.scrollHorizontal {
             tc.widthTracksTextView = false
             tc.lineBreakMode = .byClipping
-            tc.size = CGSize(width: 10_000, height: CGFloat.greatestFiniteMagnitude)
+            hScroll.isScrollEnabled = true
+            hScroll.showsHorizontalScrollIndicator = true
+            hScroll.alwaysBounceHorizontal = true
+            updateScrollExtent()
         } else {
+            tvWidthFixed.isActive = false
+            tvWidthFill.isActive = true
+            hScroll.isScrollEnabled = false
+            hScroll.showsHorizontalScrollIndicator = false
+            hScroll.setContentOffset(.zero, animated: false)
             tc.widthTracksTextView = true
             tc.lineBreakMode = .byCharWrapping
             applyWrapWidth()
         }
-        textView.alwaysBounceHorizontal = st.scrollHorizontal
-        textView.showsHorizontalScrollIndicator = st.scrollHorizontal
+        textView.showsHorizontalScrollIndicator = false
 
         gutter.isHidden = !st.showLineNumbers
         gutter.font = Appearance.codeFont(max(Appearance.fontSize - 2, 2))
@@ -661,31 +683,35 @@ final class EditorViewController: UIViewController {
         updateScrollExtent()
     }
 
-    /// Cuộn ngang (mọi file): bề rộng vùng chữ = dòng dài nhất (tối thiểu bằng khung nhìn), để cuộn vừa đủ thay vì một dải rộng 10 000 pt.
+    /// Cuộn ngang: textView rộng bằng dòng dài nhất (tối thiểu bằng khung nhìn) nằm trong `hScroll`.
     func updateScrollExtent() {
         guard SettingsStore.shared.settings.scrollHorizontal else { return }
         let tc = textView.textContainer
-        let avail = textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right
-        var w: CGFloat = 10_000
+        let inset = textView.textContainerInset.left + textView.textContainerInset.right
+        let viewport = hScroll.bounds.width
+        guard viewport > 0 else { return }
+        var total: CGFloat = 10_000
         if textView.textStorage.length <= 300_000 {
             textView.layoutManager.ensureLayout(for: tc)
             let used = textView.layoutManager.usedRect(for: tc).width
-            w = max(used + tc.lineFragmentPadding * 2 + 24, avail, 1)
+            total = max(used + tc.lineFragmentPadding * 2 + inset + 24, viewport)
         }
-        if abs(tc.size.width - w) > 0.5 { tc.size = CGSize(width: w, height: CGFloat.greatestFiniteMagnitude) }
-        enforceContentWidth()
+        if abs(tvWidthFixed.constant - total) > 0.5 { tvWidthFixed.constant = total }
+        if !tvWidthFixed.isActive {
+            tvWidthFill.isActive = false
+            tvWidthFixed.isActive = true
+        }
+        let cw = total - inset
+        if abs(tc.size.width - cw) > 0.5 { tc.size = CGSize(width: cw, height: CGFloat.greatestFiniteMagnitude) }
     }
 
-    /// UITextView tự đặt `contentSize.width` = bề rộng khung nên không cuộn ngang được dù vùng chữ rộng hơn;
-    /// ép lại bề rộng nội dung theo vùng chữ (gọi sau mỗi lần bố cục).
-    private func enforceContentWidth() {
-        guard SettingsStore.shared.settings.scrollHorizontal else { return }
-        let tv = textView
-        let need = tv.textContainer.size.width + tv.textContainerInset.left + tv.textContainerInset.right
-        let want = max(need, tv.bounds.width)
-        if abs(tv.contentSize.width - want) > 0.5 {
-            tv.contentSize = CGSize(width: want, height: tv.contentSize.height)
-        }
+    /// Cuộn ngang để con trỏ gõ luôn nhìn thấy.
+    func scrollCaretIntoView() {
+        guard SettingsStore.shared.settings.scrollHorizontal,
+              let r = textView.selectedTextRange else { return }
+        let caret = textView.caretRect(for: r.end)
+        guard caret.width.isFinite, caret.minX.isFinite else { return }
+        hScroll.scrollRectToVisible(CGRect(x: caret.minX - 24, y: 0, width: 48, height: 1), animated: false)
     }
 
     // MARK: Language menu
@@ -903,6 +929,7 @@ extension EditorViewController: UITextViewDelegate {
 
     func textViewDidChangeSelection(_ textView: UITextView) {
         updateStatus()
+        scrollCaretIntoView()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
