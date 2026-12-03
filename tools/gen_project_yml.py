@@ -17,7 +17,7 @@ with_ish = env("WITH_ISH") == "true"
 with_python = env("WITH_PYTHON") == "true"
 
 sources = ["main.swift", "Models.swift", "Storage.swift", "UI.swift", "Editor.swift", "EditorSidebar.swift",
-           "GameRun.swift", "Fonts.swift", "Themes.swift", "MarkdownPreview.swift", "Docs.swift", "Shell.swift", "SpellCheck.swift", "EditorSync.swift", "GitHub.swift", "GitHubUI.swift", "TextMate.swift", "SwiftUIParser.swift", "SwiftUIInterp.swift", "UIPreview.swift", "MoreLanguages.swift", "MediaViewer.swift", "ThemeEditor.swift", "ClangToolchain.swift", "CppConsole.swift", "GitHubReleases.swift", "CppControls.swift", "PythonEngine.swift", "TwooEngine.swift", "TwooModule.swift", "NativeRunEngine.swift", "TwooBridge.h"]
+           "GameRun.swift", "Fonts.swift", "Themes.swift", "MarkdownPreview.swift", "Docs.swift", "Shell.swift", "SpellCheck.swift", "EditorSync.swift", "GitHub.swift", "GitHubUI.swift", "TextMate.swift", "SwiftUIParser.swift", "SwiftUIInterp.swift", "UIPreview.swift", "MoreLanguages.swift", "MediaViewer.swift", "ThemeEditor.swift", "ClangToolchain.swift", "CppConsole.swift", "GitHubReleases.swift", "CppControls.swift", "PythonEngine.swift", "TwooEngine.swift", "TwooModule.swift", "CodeSuggest.swift", "NativeRunEngine.swift", "TwooBridge.h"]
 # TwooLang (trình biên dịch .2o nhúng, C++17 thuần): luôn build. .hpp/.inc chỉ để include; không biên dịch riêng.
 sources += [{"path": "TwooLang", "excludes": ["**/*.hpp", "**/*.inc", "**/*.2o", "LICENSE", "Lib/**"]}]
 resources = ["Resources"]

@@ -101,3 +101,6 @@ Mục đích (chủ dự án): **phác thảo giao diện** nhanh, bấm thử �
 - `TwooModule.swift`: `TwooModule.backend` = module `Application Support/Catnip/TwooModule/libcatnip2o.dylib` (dlopen, cần `twoo_compile/twoo_run_image/twoo_set_terminal/twoo_module_version`) nếu nạp được, không thì bản nhúng. `TwooEngine.run` gọi qua `backend`. Cập nhật: Cài đặt → C2o → "Cập nhật trình biên dịch (module)" (URL mặc định release `twoo-module`, đổi bằng `twooModuleURL`).
 - Build module: workflow `.github/workflows/twoo-module.yml` + `tools/build_twoo_module.sh` (clang++ iphoneos arm64, `TWOO_AS_LIBRARY`, `TWOO_MODULE_VERSION`), đăng `libcatnip2o.dylib` lên release `twoo-module`.
 - Giáo trình C2o: `docs-2o-01…04` (ví dụ kiểm bằng trình biên dịch x86-64 của repo 2oLang gốc; block ```input là stdin).
+
+## Gợi ý code (chưa build/kiểm chứng)
+- `CodeSuggest.swift`: `CodeSuggester` (từ khoá/kiểu lấy từ chuỗi `a|b|c` trong luật tô màu + tên trong file) và `SuggestPopupView` (bảng nổi kiểu VSCode, kéo góc dưới-phải đổi cỡ, nhớ cỡ trong UserDefaults `suggestW/H`). Editor: extension cuối Editor.swift (`updateSuggestions` gọi từ `textViewDidChange`, `positionSuggestions`, `acceptSuggestion`). Công tắc `codeSuggest` ở Cài đặt → Soạn thảo. Chưa có: chọn bằng phím mũi tên/Tab (bàn phím cứng), gợi ý theo ngữ cảnh (love.*, thành viên sau dấu `.`).

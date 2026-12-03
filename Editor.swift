@@ -56,6 +56,8 @@ final class EditorViewController: UIViewController {
     let textView = UITextView()
     /// Cuộn ngang kiểu khối mã Markdown: textView (cuộn dọc) nằm trong một UIScrollView cuộn ngang.
     private let hScroll = UIScrollView()
+    var suggestPopup: SuggestPopupView?
+    var suggestTyping = false
     private var tvWidthFill: NSLayoutConstraint!
     private var tvWidthFixed: NSLayoutConstraint!
     let mediaHost = UIView()
@@ -925,15 +927,18 @@ extension EditorViewController: UITextViewDelegate {
         scheduleHighlight()
         refreshGutter()
         updateStatus()
+        updateSuggestions()
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
+        if suggestPopup != nil, !suggestTyping { hideSuggestions() }
         updateStatus()
         scrollCaretIntoView()
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         gutter.setNeedsDisplay()
+        if suggestPopup != nil { positionSuggestions() }
     }
 
     /// Enter → giữ nguyên thụt lề của dòng hiện tại, thụt thêm nếu dòng mở một khối.
@@ -1052,5 +1057,81 @@ final class LineNumberGutter: UIView {
         if extra.height > 0 {
             drawNumber(lineStarts.count, in: extra)
         }
+    }
+}
+
+
+// MARK: - Gợi ý code (cửa sổ nổi)
+extension EditorViewController {
+    /// Tiền tố (chữ/số/_) ngay trước con trỏ; nil nếu không nên gợi ý.
+    private func suggestPrefix() -> (String, NSRange)? {
+        guard canEdit, SettingsStore.shared.settings.codeSuggest, mediaHost.isHidden,
+              language != .plaintext, language != .markdown, textView.markedTextRange == nil,
+              textView.selectedRange.length == 0 else { return nil }
+        let ns = (textView.text ?? "") as NSString
+        let caret = textView.selectedRange.location
+        guard caret <= ns.length, caret > 0 else { return nil }
+        var start = caret
+        while start > 0, let u = Optional(ns.character(at: start - 1)),
+              let sc = Unicode.Scalar(u), (CharacterSet.alphanumerics.contains(sc) || sc == "_") { start -= 1 }
+        guard caret - start >= 2 else { return nil }
+        let first = Unicode.Scalar(ns.character(at: start))
+        if let f = first, CharacterSet.decimalDigits.contains(f) { return nil }
+        // không gợi ý khi caret ở giữa một từ
+        if caret < ns.length, let sc = Unicode.Scalar(ns.character(at: caret)),
+           CharacterSet.alphanumerics.contains(sc) || sc == "_" { return nil }
+        let r = NSRange(location: start, length: caret - start)
+        return (ns.substring(with: r), r)
+    }
+
+    func updateSuggestions() {
+        suggestTyping = true
+        defer { suggestTyping = false }
+        guard let (prefix, _) = suggestPrefix() else { hideSuggestions(); return }
+        let ns = (textView.text ?? "") as NSString
+        let items = CodeSuggester.items(prefix: prefix, language: language, text: ns, caret: textView.selectedRange.location)
+        guard !items.isEmpty else { hideSuggestions(); return }
+        let popup: SuggestPopupView
+        if let p = suggestPopup { popup = p } else {
+            popup = SuggestPopupView(frame: CGRect(origin: .zero, size: SuggestPopupView.savedSize))
+            popup.onPick = { [weak self] it in self?.acceptSuggestion(it.text) }
+            view.addSubview(popup)
+            suggestPopup = popup
+        }
+        popup.applyTheme()
+        popup.setItems(items)
+        positionSuggestions()
+    }
+
+    func hideSuggestions() {
+        suggestPopup?.removeFromSuperview()
+        suggestPopup = nil
+    }
+
+    /// Đặt cửa sổ ngay dưới con trỏ (hoặc trên nếu hết chỗ), giữ trong màn hình.
+    func positionSuggestions() {
+        guard let popup = suggestPopup, let r = textView.selectedTextRange else { return }
+        let caret = textView.convert(textView.caretRect(for: r.end), to: view)
+        guard caret.minX.isFinite, caret.minY.isFinite else { return }
+        let size = popup.bounds.size.width > 0 ? popup.bounds.size : SuggestPopupView.savedSize
+        let area = view.bounds
+        let bottomLimit = statusBar.frame.minY - 4
+        var x = caret.minX
+        x = min(max(x, 4), max(4, area.width - size.width - 4))
+        var y = caret.maxY + 4
+        if y + size.height > bottomLimit {
+            let above = caret.minY - size.height - 4
+            y = above >= view.safeAreaInsets.top ? above : max(view.safeAreaInsets.top, bottomLimit - size.height)
+        }
+        popup.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    func acceptSuggestion(_ word: String) {
+        guard let (_, range) = suggestPrefix() else { hideSuggestions(); return }
+        suggestTyping = true
+        textView.selectedRange = range
+        textView.insertText(word)
+        suggestTyping = false
+        hideSuggestions()
     }
 }

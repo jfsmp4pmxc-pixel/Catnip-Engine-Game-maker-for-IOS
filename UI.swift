@@ -419,7 +419,7 @@ final class SettingsPageViewController: UITableViewController {
         switch shown[section] {
         case .theme:  return "Nhập theme TextMate (.tmTheme). Vuốt trái để sửa hoặc xoá theme."
         case .font:   return "Nhập font .ttf / .otf / .ttc. Font được lưu trong app, vuốt trái để xoá."
-        case .editing: return "Kích thước tab: số dấu cách cho mỗi lần bấm phím Tab và mỗi mức thụt lề tự động. Bật \"Thụt lề bằng ký tự Tab\" để dùng ký tự Tab thật. Soát chính tả tô đỏ tiếng/cụm từ tiếng Việt sai trong file .md (bỏ qua code, link và từ tiếng Anh). \"Hiện file/thư mục ẩn\" cho thấy cả file bắt đầu bằng dấu chấm (như .github, .gitignore) trong cây file; .git và .catnip.json luôn được giấu."
+        case .editing: return "Kích thước tab: số dấu cách cho mỗi lần bấm phím Tab và mỗi mức thụt lề tự động. Bật \"Thụt lề bằng ký tự Tab\" để dùng ký tự Tab thật. Soát chính tả tô đỏ tiếng/cụm từ tiếng Việt sai trong file .md (bỏ qua code, link và từ tiếng Anh). \"Gợi ý code\" hiện cửa sổ nổi cạnh con trỏ khi gõ từ 2 ký tự (từ khoá của ngôn ngữ + tên trong file); chạm để chọn, kéo góc dưới-phải để đổi kích thước. \"Hiện file/thư mục ẩn\" cho thấy cả file bắt đầu bằng dấu chấm (như .github, .gitignore) trong cây file; .git và .catnip.json luôn được giấu."
         case .markdown: return "\"Theo giao diện app\" dùng sáng/tối theo theme của editor; GitHub Sáng và GitHub Tối cố định kiểu hiển thị."
         case .screen: return "Bật để màn hình và bàn phím luôn ở chiều dọc. Game LÖVE vẫn tự chọn hướng của nó."
         case .cpp:    return "Mặc định nút Chạy dùng Clang++ native (JIT): tải một lần, cần app có quyền JIT. Có thể chuyển sang g++ trong iSH làm dự phòng."
@@ -441,7 +441,7 @@ final class SettingsPageViewController: UITableViewController {
         case .theme:   return themes.count + 2          // + "Nhập theme…" + "Trình sửa theme…"
         case .font:    return 1 + fonts.count + 1       // mặc định + font đã nhập + "Nhập font…"
         case .size:    return 2                         // bộ chỉnh + dòng xem trước
-        case .editing: return 6
+        case .editing: return 7
         case .markdown: return 4                        // cỡ chữ + 3 kiểu hiển thị
         case .screen:  return 1
         case .shell:   return IshAvailability.isEmbedded ? 4 : 3   // bật shell + cỡ chữ shell + loại shell (+ cài lại bộ công cụ Linux)
@@ -568,6 +568,11 @@ final class SettingsPageViewController: UITableViewController {
             } else if indexPath.row == 5 {
                 switchCell(cell, text: "Hiện file/thư mục ẩn", isOn: st.showHiddenFiles) { [weak self] on in
                     SettingsStore.shared.update { $0.showHiddenFiles = on }
+                    self?.settingsChanged()
+                }
+            } else if indexPath.row == 6 {
+                switchCell(cell, text: "Gợi ý code (cửa sổ nổi)", isOn: st.codeSuggest) { [weak self] on in
+                    SettingsStore.shared.update { $0.codeSuggest = on }
                     self?.settingsChanged()
                 }
             } else {
