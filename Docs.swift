@@ -104,7 +104,7 @@ enum DocsCatalog {
             Topic(title: "4. Cấu trúc dữ liệu",       file: "docs-py-04-cau-truc-du-lieu", symbol: "4.circle"),
             Topic(title: "5. Lớp và module",          file: "docs-py-05-lop-module",    symbol: "5.circle"),
             Topic(title: "6. File và xử lý lỗi",      file: "docs-py-06-file-loi",      symbol: "6.circle"),
-            Topic(title: "7. Thư viện: numpy, pillow", file: "docs-py-07-thu-vien",     symbol: "7.circle")
+            Topic(title: "7. Thư viện chuẩn", file: "docs-py-07-thu-vien",     symbol: "7.circle")
         ]),
         Group(title: "C2o (2oLang, .2o)", summary: "Ngôn ngữ nhẹ biên dịch ra arm64 chạy ngay", symbol: "shippingbox", topics: [
             Topic(title: "Dự án C2o trong Catnip",    file: "docs-25-twoolang",         symbol: "shippingbox"),
