@@ -43,7 +43,7 @@ Chủ dự án nói tiếng Việt: **trả lời bằng tiếng Việt**. Giao 
 - Mã thoát từ kernel iSH là `status << 8`.
 - Lua 5.1/LuaJIT: không có `string.rep` với separator, không có `+=`, `!=`.
 - Cài đặt "Cuộn ngang" (`scrollHorizontal`, mặc định tắt = ngắt dòng mềm): bật thì không ngắt dòng, textView cuộn ngang (container 10 000 pt, `.byClipping`). `wrapLines`/`indentWrapped` là trường cũ, không dùng. Chưa build/kiểm chứng. Đã từng làm Chat AI (Claude/DeepSeek) rồi huỷ theo yêu cầu.
-- Ngôn ngữ là TwooLang ("Twoo", không phải "oo" hay "Two"); trong Catnip gọi là **C2o** (Catnip 2oLang), đuôi `.2o`. Chữ hiển thị cho người dùng dùng "C2o"; tên file/lớp nội bộ vẫn `Twoo*`. Không cần đẩy gì lên repo 2oLang gốc.
+- Ngôn ngữ là TwooLang ("Twoo", không phải "oo" hay "Two"); trong Catnip gọi là **C2o** (Catnip 2oLang), đuôi `.2o`. Chữ hiển thị cho người dùng dùng "C2o"; tên file/lớp nội bộ vẫn `Twoo*`. Sửa lỗi chung của trình biên dịch (không phải backend A64) thì đẩy cả lên repo 2oLang gốc (đã làm với input chain).
 - 2o là .2o của 2oLang. Sắp được tích hợp vào Catnip.
 
 ## Loại dự án "UI" (0.5.x) — tình hình hiện tại
@@ -96,3 +96,8 @@ Mục đích (chủ dự án): **phác thảo giao diện** nhanh, bấm thử �
 - Cuộn ngang (Editor.swift): `hScroll` (UIScrollView) chứa `textView`; bật cuộn ngang thì `tvWidthFixed` = dòng dài nhất, tắt thì `tvWidthFill` = bề rộng khung (kiểu khối mã Markdown). Chưa build/kiểm chứng.
 - Hướng dẫn (Docs.swift) giờ chia mục lớn (`DocsCatalog.allGroups`) → chương; chương chưa có file `.md` tự ẩn. Đã có: C++ 1–8 (`docs-cpp-*`), Python 1 (`docs-py-01`). Chưa viết: C++ 9–12, SDL (`docs-sdl-*`), Python 2–7, C2o (`docs-2o-*`). Chọn loại dự án: `ProjectKindPickerViewController` (UI.swift). Tải artifact có thanh tiến trình (`DownloadBanner`), log job có tab Đầy đủ/Báo lỗi (`GitHubLogFilter`). Chưa build/kiểm chứng.
 - Dự án **Java** (`ProjectKind.java`, mẫu `JavaTemplate` → Main.java): chỉ editor + tô màu, KHÔNG có nút Chạy (chủ dự án yêu cầu; `canRun` không gồm java). Giáo trình `docs-java-01…15` (đã biên dịch/chạy thật bằng javac 21; ví dụ có `Random` hạt giống cố định). Chạy Java gián tiếp qua GitHub Actions (hướng dẫn ở chương 14).
+
+## Module 2oLang rời (chưa build/kiểm chứng)
+- `TwooModule.swift`: `TwooModule.backend` = module `Application Support/Catnip/TwooModule/libcatnip2o.dylib` (dlopen, cần `twoo_compile/twoo_run_image/twoo_set_terminal/twoo_module_version`) nếu nạp được, không thì bản nhúng. `TwooEngine.run` gọi qua `backend`. Cập nhật: Cài đặt → C2o → "Cập nhật trình biên dịch (module)" (URL mặc định release `twoo-module`, đổi bằng `twooModuleURL`).
+- Build module: workflow `.github/workflows/twoo-module.yml` + `tools/build_twoo_module.sh` (clang++ iphoneos arm64, `TWOO_AS_LIBRARY`, `TWOO_MODULE_VERSION`), đăng `libcatnip2o.dylib` lên release `twoo-module`.
+- Giáo trình C2o: `docs-2o-01…04` (ví dụ kiểm bằng trình biên dịch x86-64 của repo 2oLang gốc; block ```input là stdin).

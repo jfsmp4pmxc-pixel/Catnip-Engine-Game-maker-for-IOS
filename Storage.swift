@@ -115,6 +115,7 @@ struct AppSettings: Codable {
     var spellCheckMarkdown: Bool = true // soát lỗi chính tả tiếng Việt trong file Markdown (tô đỏ)
     var clangSetupDone: Bool = false    // đã qua bước tải Clang++ ở setup (cài xong hoặc bỏ qua)
     var cppEngine: String = "clang"     // "clang" = Clang++ native JIT (mặc định), "gpp" = g++ trong iSH (dự phòng)
+    var twooModuleURL: String = ""      // địa chỉ module 2oLang tuỳ chỉnh; rỗng = release twoo-module của repo
     var clangPackURL: String = ""       // địa chỉ gói Clang tuỳ chỉnh; rỗng = release clang-toolchain của repo
     var ishSetupDone: Bool = false      // đã qua màn hình cài môi trường Linux lần đầu (cài xong hoặc bỏ qua)
 
@@ -145,6 +146,7 @@ struct AppSettings: Codable {
         spellCheckMarkdown = try c.decodeIfPresent(Bool.self, forKey: .spellCheckMarkdown) ?? true
         clangSetupDone  = try c.decodeIfPresent(Bool.self, forKey: .clangSetupDone) ?? false
         clangPackURL    = try c.decodeIfPresent(String.self, forKey: .clangPackURL) ?? ""
+        twooModuleURL   = try c.decodeIfPresent(String.self, forKey: .twooModuleURL) ?? ""
         cppEngine       = try c.decodeIfPresent(String.self, forKey: .cppEngine) ?? "clang"
         ishSetupDone    = try c.decodeIfPresent(Bool.self, forKey: .ishSetupDone) ?? false
     }

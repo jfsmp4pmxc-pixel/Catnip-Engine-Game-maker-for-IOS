@@ -16,6 +16,9 @@ int twoo_compile(const char *input, const char *output, const char *userLibDir);
 /// Đọc/ghi qua fd 0/1/2 hiện tại của tiến trình (app đã chuyển hướng bằng pipe).
 int twoo_run_image(const char *path);
 
+/// Phiên bản bản dựng ("built-in" nếu nhúng trong app; module rời ghi ngày/commit lúc build).
+const char *twoo_module_version(void);
+
 /// Giả lập terminal ở stdout: bật màu (msg ..., red) và báo kích thước cửa sổ cho system.console.size.
 void twoo_set_terminal(int enabled, int rows, int cols);
 

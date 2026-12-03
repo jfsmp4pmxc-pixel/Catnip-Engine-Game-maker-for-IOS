@@ -1,0 +1,36 @@
+name: Build 2oLang module (trình biên dịch C2o rời cho iOS)
+
+# Tạo libcatnip2o.dylib từ TwooLang/ và đăng lên Release "twoo-module" để app tải ở Cài đặt → C2o → "Cập nhật trình biên dịch".
+# Nhẹ hơn nhiều so với Clang (vài phút). Chưa kiểm chứng.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Chuỗi phiên bản ghi vào module (để trống = ngày-commit)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libcatnip2o.dylib
+        env:
+          OUT: ${{ github.workspace }}/twoo-pack
+          VERSION: ${{ inputs.version }}
+        run: |
+          [ -n "$VERSION" ] || unset VERSION
+          bash tools/build_twoo_module.sh
+      - name: Đăng Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view twoo-module >/dev/null 2>&1 || gh release create twoo-module --title "2oLang module" --notes "Trình biên dịch C2o (iOS arm64) cho Catnip" --latest=false
+          gh release upload twoo-module twoo-pack/libcatnip2o.dylib --clobber

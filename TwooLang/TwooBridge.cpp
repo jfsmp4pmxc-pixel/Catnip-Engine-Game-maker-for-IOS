@@ -100,13 +100,18 @@ uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16) | ((u
 
 }  // namespace
 
-extern "C" void twoo_set_terminal(int enabled, int rows, int cols) {
+#ifndef TWOO_MODULE_VERSION
+#define TWOO_MODULE_VERSION "built-in"
+#endif
+extern "C" __attribute__((visibility("default"))) const char *twoo_module_version(void) { return TWOO_MODULE_VERSION; }
+
+extern "C" __attribute__((visibility("default"))) void twoo_set_terminal(int enabled, int rows, int cols) {
     g_tty = enabled != 0;
     if (rows > 0) g_rows = rows;
     if (cols > 0) g_cols = cols;
 }
 
-extern "C" int twoo_compile(const char *input, const char *output, const char *userLibDir) {
+extern "C" __attribute__((visibility("default"))) int twoo_compile(const char *input, const char *output, const char *userLibDir) {
     if (userLibDir && *userLibDir) setenv("TWOO_HOME", (std::string(userLibDir) + "/..").c_str(), 1);
     std::vector<std::string> args = {"2oLang", input, "-t", "iOS64", "-o", output, "--quiet"};
     if (userLibDir && *userLibDir) {
@@ -119,7 +124,7 @@ extern "C" int twoo_compile(const char *input, const char *output, const char *u
     return twoo_main((int)args.size(), argv.data());
 }
 
-extern "C" int twoo_run_image(const char *path) {
+extern "C" __attribute__((visibility("default"))) int twoo_run_image(const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "Không mở được ảnh: %s\n", path); return -1; }
     std::vector<uint8_t> img;

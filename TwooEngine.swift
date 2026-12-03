@@ -156,11 +156,12 @@ final class TwooEngine {
         let t = Thread { [self] in
             try? FileManager.default.createDirectory(at: TwooLibraries.directory, withIntermediateDirectories: true)
             let image = NSTemporaryDirectory() + "catnip-twoo-\(getpid()).bin"
-            twoo_set_terminal(1, r, c)
-            var code: Int32 = twoo_compile(entry.path, image, TwooLibraries.directory.path)
+            let be = TwooModule.backend
+            be.setTerminal(1, r, c)
+            var code: Int32 = be.compile(entry.path, image, TwooLibraries.directory.path)
             var failedToRun = false
             if code == 0 {
-                code = twoo_run_image(image)
+                code = be.run(image)
                 if code < 0 { failedToRun = true }
             } else {
                 code = 1
