@@ -111,6 +111,7 @@ struct AppSettings: Codable {
     var markdownTheme: String = "auto"  // "auto" (theo giao diện app), "githubLight", "githubDark"
     var tabWidth: Int = 2               // số dấu cách của một mức thụt lề
     var useTabs: Bool = false           // true = thụt lề bằng ký tự Tab
+    var suggestFontSize: Double = 14     // cỡ chữ cửa sổ gợi ý code
     var codeSuggest: Bool = true         // cửa sổ gợi ý code khi gõ
     var showHiddenFiles: Bool = false   // hiện file/thư mục ẩn (tên bắt đầu bằng dấu chấm) trong cây file
     var spellCheckMarkdown: Bool = true // soát lỗi chính tả tiếng Việt trong file Markdown (tô đỏ)
@@ -144,6 +145,7 @@ struct AppSettings: Codable {
         tabWidth        = min(max(try c.decodeIfPresent(Int.self, forKey: .tabWidth) ?? 2, 1), 8)
         useTabs         = try c.decodeIfPresent(Bool.self, forKey: .useTabs) ?? false
         showHiddenFiles = try c.decodeIfPresent(Bool.self, forKey: .showHiddenFiles) ?? false
+        suggestFontSize = min(max(try c.decodeIfPresent(Double.self, forKey: .suggestFontSize) ?? 14, 9), 28)
         codeSuggest = try c.decodeIfPresent(Bool.self, forKey: .codeSuggest) ?? true
         spellCheckMarkdown = try c.decodeIfPresent(Bool.self, forKey: .spellCheckMarkdown) ?? true
         clangSetupDone  = try c.decodeIfPresent(Bool.self, forKey: .clangSetupDone) ?? false

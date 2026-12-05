@@ -28,6 +28,7 @@ enum TwooModule {
         let setTerminal: TermFn
         let version: String
         let isModule: Bool
+        var stop: (() -> Void)? = nil
     }
 
     private static var handle: UnsafeMutableRawPointer?
@@ -37,7 +38,7 @@ enum TwooModule {
 
     static var builtIn: Backend {
         Backend(compile: twoo_compile, run: twoo_run_image, setTerminal: twoo_set_terminal,
-                version: String(cString: twoo_module_version()), isModule: false)
+                version: String(cString: twoo_module_version()), isModule: false, stop: { twoo_request_stop() })
     }
 
     /// Module nếu có và nạp được, không thì bản nhúng.
@@ -58,7 +59,8 @@ enum TwooModule {
         handle = h
         let ver = unsafeBitCast(v, to: VersionFn.self)().map { String(cString: $0) } ?? "?"
         let b = Backend(compile: unsafeBitCast(c, to: CompileFn.self), run: unsafeBitCast(r, to: RunFn.self),
-                        setTerminal: unsafeBitCast(t, to: TermFn.self), version: ver, isModule: true)
+                        setTerminal: unsafeBitCast(t, to: TermFn.self), version: ver, isModule: true,
+                        stop: dlsym(h, "twoo_request_stop").map { unsafeBitCast($0, to: (@convention(c) () -> Void).self) })
         loaded = b
         return b
     }

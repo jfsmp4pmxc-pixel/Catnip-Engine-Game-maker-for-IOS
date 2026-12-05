@@ -97,6 +97,7 @@ final class NativeTerminalViewController: UIViewController, TerminalViewDelegate
     @objc private func doneTapped() {
         _ = term.resignFirstResponder()
         mode.engine.closeInput()
+        mode.engine.stop()
         dismiss(animated: true)
     }
 

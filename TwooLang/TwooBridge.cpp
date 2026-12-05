@@ -32,6 +32,7 @@ extern "C" int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersiz
 namespace {
 
 jmp_buf g_exitJmp;
+volatile int g_stop = 0;  // app yêu cầu dừng: lần gọi hệ thống kế tiếp (đọc/ghi) sẽ thoát chương trình
 int g_exitCode = 0;
 bool g_tty = false;
 int g_rows = 24, g_cols = 80;
@@ -54,6 +55,7 @@ bool ensureJIT(std::string &why) {
 
 // Mã gọi từ chương trình 2oLang: 0 đọc, 1 ghi, 2 thoát, 3 ioctl, 100 pow. Trả -errno khi lỗi (như syscall Linux).
 extern "C" int64_t twoo_host_sys(int64_t no, int64_t a, int64_t b, int64_t c) {
+    if (g_stop && no != 2) { g_exitCode = 130; longjmp(g_exitJmp, 1); }
     switch (no) {
         case 0: {
             ssize_t n;
@@ -124,7 +126,10 @@ extern "C" __attribute__((visibility("default"))) int twoo_compile(const char *i
     return twoo_main((int)args.size(), argv.data());
 }
 
+extern "C" __attribute__((visibility("default"))) void twoo_request_stop(void) { g_stop = 1; }
+
 extern "C" __attribute__((visibility("default"))) int twoo_run_image(const char *path) {
+    g_stop = 0;
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "Không mở được ảnh: %s\n", path); return -1; }
     std::vector<uint8_t> img;

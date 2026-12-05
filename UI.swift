@@ -441,7 +441,7 @@ final class SettingsPageViewController: UITableViewController {
         case .theme:   return themes.count + 2          // + "Nhập theme…" + "Trình sửa theme…"
         case .font:    return 1 + fonts.count + 1       // mặc định + font đã nhập + "Nhập font…"
         case .size:    return 2                         // bộ chỉnh + dòng xem trước
-        case .editing: return 7
+        case .editing: return 8
         case .markdown: return 4                        // cỡ chữ + 3 kiểu hiển thị
         case .screen:  return 1
         case .shell:   return IshAvailability.isEmbedded ? 4 : 3   // bật shell + cỡ chữ shell + loại shell (+ cài lại bộ công cụ Linux)
@@ -569,6 +569,11 @@ final class SettingsPageViewController: UITableViewController {
                 switchCell(cell, text: "Hiện file/thư mục ẩn", isOn: st.showHiddenFiles) { [weak self] on in
                     SettingsStore.shared.update { $0.showHiddenFiles = on }
                     self?.settingsChanged()
+                }
+            } else if indexPath.row == 7 {
+                stepperCell(cell, text: "Cỡ chữ gợi ý code", value: st.suggestFontSize, range: 9...28,
+                            format: { "\(Int($0)) pt" }) { v in
+                    SettingsStore.shared.update { $0.suggestFontSize = v }
                 }
             } else if indexPath.row == 6 {
                 switchCell(cell, text: "Gợi ý code (cửa sổ nổi)", isOn: st.codeSuggest) { [weak self] on in

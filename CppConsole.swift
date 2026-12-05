@@ -138,6 +138,7 @@ final class CppConsoleViewController: UIViewController, UITextFieldDelegate {
     @objc private func closeTapped() {
         CppControlsOverlay.hide()
         mode.engine.closeInput()
+        mode.engine.stop()
         dismiss(animated: true)
     }
 }

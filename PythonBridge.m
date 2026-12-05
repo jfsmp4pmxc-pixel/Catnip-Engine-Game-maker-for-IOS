@@ -115,6 +115,19 @@ static BOOL InitPython(void) {
 #endif
 }
 
+#ifdef CATNIP_HAS_PYTHON
+static unsigned long gRunThread = 0;      // PyThread_get_thread_ident() của lần chạy hiện tại (0 = không chạy)
+#endif
+
++ (void)interrupt {
+#ifdef CATNIP_HAS_PYTHON
+    if (!gRunThread) return;
+    PyGILState_STATE gil = PyGILState_Ensure();
+    if (gRunThread) PyThreadState_SetAsyncExc(gRunThread, PyExc_KeyboardInterrupt);
+    PyGILState_Release(gil);
+#endif
+}
+
 + (int)runScript:(NSString *)path directory:(NSString *)directory error:(NSString **)error {
 #ifdef CATNIP_HAS_PYTHON
     if (!InitPython()) {
@@ -131,7 +144,9 @@ static BOOL InitPython(void) {
         PyGILState_Release(gil);
         return -1;
     }
+    gRunThread = PyThread_get_thread_ident();
     PyObject *res = PyObject_CallFunction(fn, "ss", path.fileSystemRepresentation, directory.fileSystemRepresentation);
+    gRunThread = 0;
     if (res) {
         code = (int)PyLong_AsLong(res);
         Py_DECREF(res);

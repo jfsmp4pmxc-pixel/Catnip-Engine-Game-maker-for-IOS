@@ -6,6 +6,8 @@ protocol NativeRunEngine: AnyObject {
     var running: Bool { get }
     func sendInput(_ s: String)
     func closeInput()
+    /// Dừng chương trình đang chạy (nếu có).
+    func stop()
     func run(project: URL, onOutput: @escaping (String) -> Void, onFinish: @escaping (Result<Int32, Error>) -> Void)
 }
 

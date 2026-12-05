@@ -109,6 +109,13 @@ final class TwooEngine {
     var rows: Int32 = 24
     var cols: Int32 = 80
 
+    /// Dừng chương trình: đóng stdin rồi đặt cờ dừng (chương trình thoát ở lần đọc/ghi kế tiếp).
+    func stop() {
+        guard running else { return }
+        closeInput()
+        TwooModule.backend.stop?()
+    }
+
     func sendInput(_ s: String) {
         inLock.lock(); defer { inLock.unlock() }
         guard stdinWrite >= 0 else { return }

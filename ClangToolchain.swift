@@ -298,6 +298,24 @@ final class CppEngine {
     private let inLock = NSLock()
     private var stdinWrite: Int32 = -1
 
+    private var runThread: pthread_t?
+    private var forceCleanup: (() -> Void)?
+
+    /// Dừng chương trình đang chạy: đóng stdin; nếu vẫn chạy sau 0,4 s (vòng lặp vô hạn) thì buộc thread chạy thoát.
+    /// Chương trình GUI (chạy ở main thread) không dừng cưỡng bức được: đóng cửa sổ SDL bằng nút thoát ảo.
+    func stop() {
+        guard running else { return }
+        closeInput()
+        guard let t = runThread else { return }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.4) { [self] in
+            guard running, let t2 = runThread, pthread_equal(t, t2) != 0 else { return }
+            signal(SIGUSR2) { _ in pthread_exit(nil) }
+            pthread_kill(t2, SIGUSR2)
+            usleep(50_000)
+            forceCleanup?()
+        }
+    }
+
     func unload() {
         if let h = handle { dlclose(h) }
         handle = nil; runFn = nil
@@ -408,7 +426,26 @@ final class CppEngine {
         }
         reader.start()
 
+        let cleanupLock = NSLock()
+        var cleaned = false
+        // Dọn sau khi chạy xong HOẶC khi bị dừng cưỡng bức; chỉ chạy một lần.
+        let cleanup = { [self] in
+            cleanupLock.lock(); defer { cleanupLock.unlock() }
+            if cleaned { return }
+            cleaned = true
+            fflush(nil)
+            dup2(saved.0, 0); dup2(saved.1, 1); dup2(saved.2, 2)
+            close(saved.0); close(saved.1); close(saved.2)
+            close(outPipe[1])            // reader thấy EOF
+            close(inPipe[0])
+            closeInput()
+            runThread = nil
+            running = false
+        }
+        forceCleanup = cleanup
+
         let work = { [self] in
+            if !gui { runThread = pthread_self() }
             var err = [CChar](repeating: 0, count: 2048)
             let code: Int32 = ClangToolchain.resourceURL.path.withCString { res in
                 ClangToolchain.sysrootURL.path.withCString { sys in
@@ -419,14 +456,8 @@ final class CppEngine {
                     }
                 }
             }
-            fflush(nil)
-            dup2(saved.0, 0); dup2(saved.1, 1); dup2(saved.2, 2)
-            close(saved.0); close(saved.1); close(saved.2)
-            close(outPipe[1])            // reader thấy EOF
-            close(inPipe[0])
-            closeInput()
+            cleanup()
             let message = String(cString: err)
-            running = false
             DispatchQueue.main.async {
                 if code < 0 || (!message.isEmpty && code != 0 && code > 255) {
                     onFinish(.failure(ToolchainError(message.isEmpty ? "Biên dịch thất bại (mã \(code))." : message)))

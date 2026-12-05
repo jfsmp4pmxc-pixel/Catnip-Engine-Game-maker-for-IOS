@@ -19,6 +19,9 @@ int twoo_run_image(const char *path);
 /// Phiên bản bản dựng ("built-in" nếu nhúng trong app; module rời ghi ngày/commit lúc build).
 const char *twoo_module_version(void);
 
+/// Yêu cầu dừng chương trình đang chạy (có hiệu lực ở lần đọc/ghi kế tiếp của chương trình).
+void twoo_request_stop(void);
+
 /// Giả lập terminal ở stdout: bật màu (msg ..., red) và báo kích thước cửa sổ cho system.console.size.
 void twoo_set_terminal(int enabled, int rows, int cols);
 

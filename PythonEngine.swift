@@ -19,6 +19,15 @@ final class PythonEngine {
         #endif
     }
 
+    /// Dừng chương trình đang chạy: đóng stdin (input() nhận EOF) rồi ném KeyboardInterrupt.
+    func stop() {
+        #if CATNIP_HAS_PYTHON
+        guard running else { return }
+        closeInput()
+        CatnipPython.interrupt()
+        #endif
+    }
+
     func sendInput(_ s: String) {
         inLock.lock(); defer { inLock.unlock() }
         guard stdinWrite >= 0 else { return }

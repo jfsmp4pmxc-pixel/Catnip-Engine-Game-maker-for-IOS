@@ -16,6 +16,9 @@ NS_ASSUME_NONNULL_BEGIN
        directory:(NSString *)directory
            error:(NSString * _Nullable * _Nullable)error NS_SWIFT_NAME(run(script:directory:error:));
 
+/// Dừng chương trình Python đang chạy (ném KeyboardInterrupt vào thread chạy). An toàn khi không có gì chạy.
++ (void)interrupt NS_SWIFT_NAME(interrupt());
+
 @end
 
 NS_ASSUME_NONNULL_END

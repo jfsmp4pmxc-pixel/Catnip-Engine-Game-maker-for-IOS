@@ -68,6 +68,9 @@ final class SuggestPopupView: UIView, UITableViewDataSource, UITableViewDelegate
     private(set) var selected = 0
     var onPick: ((SuggestItem) -> Void)?
 
+    static var fontSize: CGFloat { CGFloat(SettingsStore.shared.settings.suggestFontSize) }
+    static var rowHeight: CGFloat { fontSize + 14 }
+
     static let minSize = CGSize(width: 140, height: 60)
     static var savedSize: CGSize {
         get {
@@ -88,7 +91,7 @@ final class SuggestPopupView: UIView, UITableViewDataSource, UITableViewDelegate
         layer.shadowOffset = CGSize(width: 0, height: 3)
         table.dataSource = self
         table.delegate = self
-        table.rowHeight = 28
+        table.rowHeight = Self.rowHeight
         table.separatorStyle = .none
         table.layer.cornerRadius = 8
         table.clipsToBounds = true
@@ -111,6 +114,7 @@ final class SuggestPopupView: UIView, UITableViewDataSource, UITableViewDelegate
         grip.tintColor = t.mutedColor
         grip.backgroundColor = t.bg3Color.withAlphaComponent(0.9)
         grip.layer.cornerRadius = 4
+        table.rowHeight = Self.rowHeight      // cỡ chữ có thể vừa đổi trong Cài đặt
         table.reloadData()
     }
 
@@ -153,7 +157,7 @@ final class SuggestPopupView: UIView, UITableViewDataSource, UITableViewDelegate
         cell.imageView?.image = UIImage(systemName: sym)
         cell.imageView?.tintColor = it.kind == .keyword ? t.tokenColor(.keyword) : (it.kind == .type ? t.tokenColor(.type) : t.mutedColor)
         cell.textLabel?.text = it.text
-        cell.textLabel?.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+        cell.textLabel?.font = UIFont.monospacedSystemFont(ofSize: Self.fontSize, weight: .regular)
         cell.textLabel?.textColor = t.fgColor
         return cell
     }
