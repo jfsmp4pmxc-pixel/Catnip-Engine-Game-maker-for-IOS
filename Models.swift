@@ -443,7 +443,7 @@ enum SyntaxHighlighter {
             return [
                 HighlightRule(kind: .comment, regex: re("(?<![\\w$])#[^\\n]*")),
                 HighlightRule(kind: .string,  regex: re("\"(?:\\\\[\\s\\S]|[^\\\\\"])*\"|'[^']*'")),
-                HighlightRule(kind: .type,    regex: re("\\$\\{[^}\\n]*\\}|\\$[A-Za-z_]\\w*|\\$[0-9@#?*!$-]")),
+                HighlightRule(kind: .attr,    regex: re("\\$\\{[^}\\n]*\\}|\\$[A-Za-z_]\\w*|\\$[0-9@#?*!$-]")),
                 HighlightRule(kind: .keyword, regex: re("\\b(?:if|then|else|elif|fi|for|while|until|do|done|case|esac|in|function|select|return|exit|break|continue|export|local|readonly|declare|source|alias|unset|shift|trap|set)\\b")),
                 HighlightRule(kind: .number,  regex: re("\\b\\d+\\b")),
                 HighlightRule(kind: .op,      regex: re("[|&;<>=!]+")),
