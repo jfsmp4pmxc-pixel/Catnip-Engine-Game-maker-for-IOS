@@ -55,7 +55,7 @@ final class EditorViewController: UIViewController {
     // MARK: Views
     let textView = UITextView()
     /// Cuộn ngang kiểu khối mã Markdown: textView (cuộn dọc) nằm trong một UIScrollView cuộn ngang.
-    private let hScroll = UIScrollView()
+    private let hScroll = SimulScrollView()
     var suggestPopup: SuggestPopupView?
     var suggestTyping = false
     private var tvWidthFill: NSLayoutConstraint!
@@ -601,6 +601,7 @@ final class EditorViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if SettingsStore.shared.settings.scrollHorizontal {
+            if !hScroll.isScrollEnabled { hScroll.isScrollEnabled = true }   // phòng khi cờ bị tắt nhầm
             updateScrollExtent()
         } else { applyWrapWidth() }
         gutter.setNeedsDisplay()
@@ -703,7 +704,7 @@ final class EditorViewController: UIViewController {
             tvWidthFill.isActive = false
             tvWidthFixed.isActive = true
         }
-        let cw = total - inset
+        let cw = total - inset + 120     // chừa chỗ để vài ký tự vừa gõ không bị cắt trước khi đo lại
         if abs(tc.size.width - cw) > 0.5 { tc.size = CGSize(width: cw, height: CGFloat.greatestFiniteMagnitude) }
     }
 
@@ -927,6 +928,7 @@ extension EditorViewController: UITextViewDelegate {
         scheduleHighlight()
         refreshGutter()
         updateStatus()
+        updateScrollExtent()        // dòng vừa gõ dài hơn bề rộng cũ thì mở rộng ngay (không đợi tô màu)
         updateSuggestions()
     }
 
@@ -1133,5 +1135,16 @@ extension EditorViewController {
         textView.insertText(word)
         suggestTyping = false
         hideSuggestions()
+    }
+}
+
+
+/// UIScrollView cho phép cử chỉ cuộn của nó chạy song song với UITextView lồng bên trong
+/// (nếu không, vuốt ngang trong vùng chữ đôi khi bị textView "nuốt" nên cuộn ngang như bị vô hiệu).
+final class SimulScrollView: UIScrollView {
+    override func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                    shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer, other is UIPanGestureRecognizer { return true }
+        return super.gestureRecognizer(gestureRecognizer, shouldRecognizeSimultaneouslyWith: other)
     }
 }

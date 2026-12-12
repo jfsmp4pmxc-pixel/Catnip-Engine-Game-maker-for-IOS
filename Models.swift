@@ -22,7 +22,7 @@ import UIKit
 // MARK: - Token kinds
 
 enum TokenKind: String, CaseIterable, Codable {
-    case comment, keyword, string, number, function, op, punct, tag, attr, bool, type, decorator, heading, doctype, color
+    case comment, keyword, string, number, function, op, punct, tag, attr, bool, type, decorator, heading, doctype, color, builtin
 }
 
 // MARK: - Theme
@@ -51,7 +51,8 @@ struct Theme: Codable {
     var hoverColor: UIColor { UIColor(hex: hover) ?? .darkGray }
 
     func tokenColor(_ kind: TokenKind) -> UIColor {
-        UIColor(hex: tokens[kind] ?? "") ?? fgColor
+        if let hex = tokens[kind], let c = UIColor(hex: hex) { return c }
+        return kind == .builtin ? tokenColor(.keyword) : fgColor     // this/self: theme cũ không có màu riêng → như từ khoá
     }
 
     static let dark = Theme(
@@ -76,9 +77,9 @@ struct Theme: Codable {
         border: "#d0d7de", hover: "#e3e8ee",
         tokens: [
             .comment: "#6a737d", .keyword: "#d73a49", .string: "#032f62",
-            .number: "#005cc5", .function: "#6f42c1", .op: "#005cc5",
+            .number: "#005cc5", .function: "#6f42c1", .op: "#24292e",
             .punct: "#24292e", .tag: "#22863a", .attr: "#005cc5",
-            .bool: "#005cc5", .type: "#e36209", .decorator: "#005cc5",
+            .bool: "#005cc5", .type: "#24292e", .builtin: "#e36209", .decorator: "#005cc5",
             .heading: "#005cc5", .doctype: "#6a737d", .color: "#005cc5"
         ]
     )
@@ -118,9 +119,9 @@ struct Theme: Codable {
         border: "#30363d", hover: "#161b22",
         tokens: [
             .comment: "#8b949e", .keyword: "#ff7b72", .string: "#a5d6ff",
-            .number: "#79c0ff", .function: "#d2a8ff", .op: "#ff7b72",
+            .number: "#79c0ff", .function: "#d2a8ff", .op: "#e6edf3",
             .punct: "#e6edf3", .tag: "#7ee787", .attr: "#79c0ff",
-            .bool: "#79c0ff", .type: "#ffa657", .decorator: "#ffa657",
+            .bool: "#79c0ff", .type: "#e6edf3", .builtin: "#ffa657", .decorator: "#79c0ff",
             .heading: "#79c0ff", .doctype: "#8b949e", .color: "#79c0ff"
         ]
     )
@@ -293,6 +294,7 @@ enum Language: String, CaseIterable, Codable {
 
 struct HighlightRule {
     let kind: TokenKind
+    var late: Bool = false       // tô sau mọi luật khác (vd. tên lớp sau `class`/`new`)
     let regex: NSRegularExpression
 }
 
@@ -316,8 +318,6 @@ enum SyntaxHighlighter {
         } else {
             r.append(HighlightRule(kind: .string, regex: re(dq + "|" + sq)))
         }
-        if let p = preproc { r.append(HighlightRule(kind: .decorator, regex: re(p))) }
-        if let a = attr { r.append(HighlightRule(kind: .decorator, regex: re(a))) }
         r += [
             HighlightRule(kind: .number,  regex: re("\\b(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFlLuU]*)\\b")),
             HighlightRule(kind: .keyword, regex: re("\\b(?:" + keywords + ")\\b")),
@@ -326,9 +326,15 @@ enum SyntaxHighlighter {
             // Kiểu nguyên thuỷ trong khai báo (void, int, i32, string...) tô như từ khoá, không như tên kiểu.
             HighlightRule(kind: .keyword, regex: re("\\b(?:void|int|uint|long|short|byte|sbyte|char|float|double|signed|unsigned|bool|boolean|decimal|string|object|dynamic|wchar_t|size_t|ssize_t|ptrdiff_t|u?int(?:8|16|32|64)_t|u?int(?:8|16|32|64)|float(?:32|64)|complex(?:64|128)|[iu](?:8|16|32|64|128|size)|f(?:32|64)|str|rune|uintptr|num|var|let|Int|UInt|Float|Double|Bool|Character|Void)\\b")),
             HighlightRule(kind: .function,regex: re("\\b[A-Za-z_]\\w*(?=\\s*[(<])")),
+            // Tên lớp ngay sau class/new/extends...: tô như tên hàm (tím trong khối mã Markdown).
+            HighlightRule(kind: .function, late: true, regex: re("(?<=\\b(?:class|interface|enum|struct|new|extends|implements|record|trait|impl|union)\\s)[A-Za-z_]\\w*")),
+            HighlightRule(kind: .builtin, regex: re("\\b(?:this|self|Self|super)\\b")),
             HighlightRule(kind: .op,      regex: re("->|=>|::|[+\\-*/%=<>!&|^~?]+")),
             HighlightRule(kind: .punct,   regex: re("[{}()\\[\\];,.:]"))
         ]
+        // Chỉ thị (#include, @Override) đặt cuối để thắng luật tên kiểu viết hoa.
+        if let p = preproc { r.append(HighlightRule(kind: .decorator, regex: re(p))) }
+        if let a = attr { r.append(HighlightRule(kind: .decorator, regex: re(a))) }
         return r
     }
 
@@ -470,7 +476,7 @@ enum SyntaxHighlighter {
         let all = rules(for: language)
         // Luật "hàm" (tên đứng trước dấu "(") tô trước: từ khoá như `while (` / `if (` tô sau nên luôn thắng.
         let plain = all.filter { $0.kind != .comment && $0.kind != .string }
-        let ordered = plain.filter { $0.kind == .function } + plain.filter { $0.kind != .function }
+        let ordered = plain.filter { $0.kind == .function && !$0.late } + plain.filter { $0.kind != .function && !$0.late } + plain.filter { $0.late }
         for rule in ordered {
             rule.regex.enumerateMatches(in: text, options: [], range: full) { m, _, _ in
                 if let m = m { set(m.range, theme.tokenColor(rule.kind)) }

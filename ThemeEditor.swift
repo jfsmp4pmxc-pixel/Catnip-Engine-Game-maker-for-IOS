@@ -39,7 +39,8 @@ final class ThemeEditorViewController: UITableViewController, UIColorPickerViewC
         (.keyword, "Từ khoá (if, while, void, int...)"), (.function, "Tên hàm"), (.string, "Chuỗi"), (.number, "Số"),
         (.comment, "Chú thích"), (.bool, "true / false / nil"), (.type, "Tên kiểu, thư viện"), (.op, "Toán tử"),
         (.punct, "Dấu ngoặc, dấu câu"), (.tag, "Thẻ (HTML, mục TOML)"), (.attr, "Thuộc tính, khoá"),
-        (.decorator, "Chỉ thị (#include, @attr)"), (.heading, "Tiêu đề Markdown"), (.doctype, "Doctype, ---"), (.color, "Mã màu CSS")
+        (.decorator, "Chỉ thị (#include, @attr)"), (.heading, "Tiêu đề Markdown"), (.doctype, "Doctype, ---"), (.color, "Mã màu CSS"),
+        (.builtin, "this / self / super")
     ]
 
     private enum Target { case base(WritableKeyPath<Theme, String>), token(TokenKind) }
