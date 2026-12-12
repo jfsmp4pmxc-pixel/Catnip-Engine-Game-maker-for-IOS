@@ -133,9 +133,9 @@ struct Theme: Codable {
         border: "#444c56", hover: "#2d333b",
         tokens: [
             .comment: "#768390", .keyword: "#f47067", .string: "#96d0ff",
-            .number: "#6cb6ff", .function: "#dcbdfb", .op: "#f47067",
+            .number: "#6cb6ff", .function: "#dcbdfb", .op: "#adbac7",
             .punct: "#adbac7", .tag: "#8ddb8c", .attr: "#6cb6ff",
-            .bool: "#6cb6ff", .type: "#f69d50", .decorator: "#f69d50",
+            .bool: "#6cb6ff", .type: "#adbac7", .builtin: "#f69d50", .decorator: "#6cb6ff",
             .heading: "#6cb6ff", .doctype: "#768390", .color: "#6cb6ff"
         ]
     )
