@@ -225,7 +225,7 @@ final class ProjectListViewController: UIViewController {
     }
 
     private func open(_ project: String) {
-        navigationController?.pushViewController(EditorViewController(project: project), animated: true)
+        navigationController?.pushViewController(makeProjectViewController(project), animated: true)
     }
 
     private func rename(_ project: String) {

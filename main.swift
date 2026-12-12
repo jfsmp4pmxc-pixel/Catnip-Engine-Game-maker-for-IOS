@@ -124,7 +124,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         let s = SettingsStore.shared.settings
         if let name = s.lastProject, ProjectStore.shared.listProjects().contains(name) {
-            nav.pushViewController(EditorViewController(project: name), animated: false)
+            nav.pushViewController(makeProjectViewController(name), animated: false)
         }
 
         if animated {
