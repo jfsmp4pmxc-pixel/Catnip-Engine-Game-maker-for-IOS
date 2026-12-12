@@ -1141,10 +1141,12 @@ extension EditorViewController {
 
 /// UIScrollView cho phép cử chỉ cuộn của nó chạy song song với UITextView lồng bên trong
 /// (nếu không, vuốt ngang trong vùng chữ đôi khi bị textView "nuốt" nên cuộn ngang như bị vô hiệu).
-final class SimulScrollView: UIScrollView {
-    override func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                                    shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+final class SimulScrollView: UIScrollView, UIGestureRecognizerDelegate {
+    // UIScrollView đã là delegate (không công khai) của cử chỉ cuộn của chính nó; khai báo lại phương thức này
+    // (không dùng `override` vì UIScrollView không công bố nó) để đè lên khi chạy.
+    @objc func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                 shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         if gestureRecognizer === panGestureRecognizer, other is UIPanGestureRecognizer { return true }
-        return super.gestureRecognizer(gestureRecognizer, shouldRecognizeSimultaneouslyWith: other)
+        return other.view === self
     }
 }
