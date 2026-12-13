@@ -251,7 +251,7 @@ final class EngineCursorOverlay: UIView {
             p.addLine(to: CGPoint(x: 12.5, y: 29)); p.addLine(to: CGPoint(x: 16, y: 27.5)); p.addLine(to: CGPoint(x: 11.5, y: 17.5))
             p.addLine(to: CGPoint(x: 19, y: 17)); p.close()
             UIColor.white.setFill(); p.fill()
-            UIColor.black.setStroke(); p.lineWidth = 1.6; p.lineJoin = .round; p.stroke()
+            UIColor.black.setStroke(); p.lineWidth = 1.6; p.lineJoinStyle = .round; p.stroke()
         }
     }
 
