@@ -35,6 +35,8 @@ enum CatnipPaths {
     /// Nơi lưu dự án ở các phiên bản trước (chỉ dùng để chuyển dữ liệu sang Documents).
     static var legacyProjects: URL { root.appendingPathComponent("Projects", isDirectory: true) }
     static var settingsFile: URL { root.appendingPathComponent("settings.json") }
+    /// Hình con trỏ chuột ảo do người dùng nhập (PNG); không có thì dùng assets/pointer.png hoặc mũi tên mặc định.
+    static var pointerFile: URL { root.appendingPathComponent("pointer.png") }
 
     /// Tên thư mục trong Documents không phải dự án: Inbox (hệ thống) và iSH (hệ thống file của shell Linux).
     static let reservedProjectNames: Set<String> = ["Inbox", "iSH"]
@@ -115,6 +117,8 @@ struct AppSettings: Codable {
     var codeSuggest: Bool = true         // cửa sổ gợi ý code khi gõ
     var engineToolScale: Double = 0.8    // cỡ bộ công cụ nổi của Catnip Engine (0.5…1.3)
     var engineCursorSpeed: Double = 1.2  // tốc độ con trỏ chuột ảo (0.3…4)
+    var engineCursorSize: Double = 32    // chiều cao con trỏ chuột ảo (pt, 16…96)
+    var engineToolsRight: Bool = true    // bộ công cụ nổi nằm bên phải (bảng zoom/lưới sang bên đối diện)
     var engineVirtualCursor: Bool = true // điều khiển trình soạn Catnip Engine bằng con trỏ chuột ảo (tắt = cảm ứng thường)
     var showHiddenFiles: Bool = false   // hiện file/thư mục ẩn (tên bắt đầu bằng dấu chấm) trong cây file
     var spellCheckMarkdown: Bool = true // soát lỗi chính tả tiếng Việt trong file Markdown (tô đỏ)
@@ -153,6 +157,8 @@ struct AppSettings: Codable {
         engineToolScale = min(max(try c.decodeIfPresent(Double.self, forKey: .engineToolScale) ?? 0.8, 0.5), 1.3)
         engineCursorSpeed = min(max(try c.decodeIfPresent(Double.self, forKey: .engineCursorSpeed) ?? 1.2, 0.3), 4)
         engineVirtualCursor = try c.decodeIfPresent(Bool.self, forKey: .engineVirtualCursor) ?? true
+        engineCursorSize = min(max(try c.decodeIfPresent(Double.self, forKey: .engineCursorSize) ?? 32, 16), 96)
+        engineToolsRight = try c.decodeIfPresent(Bool.self, forKey: .engineToolsRight) ?? true
         spellCheckMarkdown = try c.decodeIfPresent(Bool.self, forKey: .spellCheckMarkdown) ?? true
         clangSetupDone  = try c.decodeIfPresent(Bool.self, forKey: .clangSetupDone) ?? false
         clangPackURL    = try c.decodeIfPresent(String.self, forKey: .clangPackURL) ?? ""

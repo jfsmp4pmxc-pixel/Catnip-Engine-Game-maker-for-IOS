@@ -118,3 +118,4 @@ Mục đích (chủ dự án): **phác thảo giao diện** nhanh, bấm thử �
 - Hình con trỏ: `assets/pointer.png` (chủ dự án tự đẩy; `gen_project_yml.py` đưa thư mục `assets` vào bundle nếu có; thiếu thì vẽ mũi tên mặc định). Đầu nhọn ở góc trên-trái, cao 32 pt.
 - UIMenu không bấm được bằng con trỏ → dùng `EngineMenuButton.setItems` + `EngineMenuPopup` (menu ⋯, Thêm đối tượng, Thêm thành phần, Cỡ màn hình). Thanh điều hướng của Engine dùng nút customView (kể cả nút quay lại).
 - Cài đặt → Catnip Engine (`Page.engine`): công tắc `engineVirtualCursor`, thanh trượt `engineCursorSpeed` (0.3–4) và `engineToolScale` (0.5–1.3, mặc định 0.8; co bộ công cụ trái + bảng zoom phải).
+- Tuỳ chỉnh con trỏ: `engineCursorSize` (16–96 pt), ảnh nhập ở Cài đặt → Catnip Engine lưu `CatnipPaths.pointerFile` (PNG; ưu tiên hơn assets/pointer.png), `EngineCursorOverlay.applyPointerSettings` nạp lại khi đổi; `engineToolsRight` (mặc định phải) đặt bộ công cụ bên phải, bảng zoom/lưới sang đối diện.

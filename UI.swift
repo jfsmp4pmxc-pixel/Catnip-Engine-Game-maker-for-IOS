@@ -370,7 +370,7 @@ final class SettingsPageViewController: UITableViewController {
     private var shown: [Section] { page.sections }
     private func idx(_ list: [Section]) -> IndexSet { IndexSet(list.compactMap { shown.firstIndex(of: $0) }) }
 
-    private enum ImportKind { case theme, font }
+    private enum ImportKind { case theme, font, pointer }
 
     private let sizeRange = Appearance.fontSizeRange
     private var sizeLabel: UILabel?
@@ -426,7 +426,7 @@ final class SettingsPageViewController: UITableViewController {
         case .markdown: return "\"Theo giao diện app\" dùng sáng/tối theo theme của editor; GitHub Sáng và GitHub Tối cố định kiểu hiển thị."
         case .screen: return "Bật để màn hình và bàn phím luôn ở chiều dọc. Game LÖVE vẫn tự chọn hướng của nó."
         case .cpp:    return "Mặc định nút Chạy dùng Clang++ native (JIT): tải một lần, cần app có quyền JIT. Có thể chuyển sang g++ trong iSH làm dự phòng."
-        case .engine: return "Trình soạn Catnip Engine tắt cảm ứng trực tiếp và dùng con trỏ chuột ảo: kéo 1 ngón để di chuyển con trỏ, chạm 1 ngón = chuột trái, chạm 2 ngón = chuột phải, chạm đôi rồi kéo = kéo thả, kéo 2 ngón = cuộn, chụm 2 ngón = thu phóng khung cảnh. Hình con trỏ lấy từ assets/pointer.png. Khi bấm Chạy thử, cảm ứng trở lại bình thường và con trỏ ẩn."
+        case .engine: return "Trình soạn Catnip Engine tắt cảm ứng trực tiếp và dùng con trỏ chuột ảo: kéo 1 ngón để di chuyển con trỏ, chạm 1 ngón = chuột trái, chạm 2 ngón = chuột phải, chạm đôi rồi kéo = kéo thả, kéo 2 ngón = cuộn, chụm 2 ngón = thu phóng khung cảnh. Hình con trỏ: nhập PNG/ảnh ở đây (gốc trong ảnh là mũi nhọn ở góc trên-trái); chưa nhập thì dùng assets/pointer.png hoặc mũi tên mặc định. Bộ công cụ nổi có thể đặt bên trái hoặc phải. Khi bấm Chạy thử, cảm ứng trở lại bình thường và con trỏ ẩn."
         case .shell:  return "Hiện nút shell ở danh sách dự án và trong menu ⋯ của editor. Mỗi dự án nằm ở /root/<tên dự án> trong shell (khoảng trắng đổi thành _); mở dự án thì shell tự vào thư mục đó. Cài lại bộ công cụ chạy lại apk add bash vim python3 g++ nasm."
         default:      return nil
         }
@@ -450,7 +450,7 @@ final class SettingsPageViewController: UITableViewController {
         case .screen:  return 1
         case .shell:   return IshAvailability.isEmbedded ? 4 : 3   // bật shell + cỡ chữ shell + loại shell (+ cài lại bộ công cụ Linux)
         case .cpp:     return 2
-        case .engine:  return 3                         // công tắc con trỏ + thanh trượt tốc độ + thanh trượt cỡ bộ công cụ
+        case .engine:  return FileManager.default.fileExists(atPath: CatnipPaths.pointerFile.path) ? 8 : 7                         // công tắc con trỏ + thanh trượt tốc độ + thanh trượt cỡ bộ công cụ
         }
     }
 
@@ -685,11 +685,33 @@ final class SettingsPageViewController: UITableViewController {
                            format: { String(format: "%.2f×", $0) }) { v in
                     SettingsStore.shared.update { $0.engineCursorSpeed = v }
                 }
-            } else {
+            } else if indexPath.row == 2 {
+                sliderCell(cell, text: "Kích thước con trỏ", value: st.engineCursorSize, range: 16...96,
+                           format: { "\(Int($0.rounded())) pt" }) { v in
+                    SettingsStore.shared.update { $0.engineCursorSize = v }
+                }
+            } else if indexPath.row == 3 {
                 sliderCell(cell, text: "Cỡ bộ công cụ", value: st.engineToolScale, range: 0.5...1.3,
                            format: { "\(Int(($0 * 100).rounded()))%" }) { v in
                     SettingsStore.shared.update { $0.engineToolScale = v }
                 }
+            } else if indexPath.row == 4 {
+                switchCell(cell, text: "Bộ công cụ nằm bên phải", isOn: st.engineToolsRight) { [weak self] on in
+                    SettingsStore.shared.update { $0.engineToolsRight = on }
+                    self?.settingsChanged()
+                }
+            } else if indexPath.row == 5 {
+                importRow("Nhập hình con trỏ (PNG, ảnh)…")
+            } else if indexPath.row == 6 {
+                let has = FileManager.default.fileExists(atPath: CatnipPaths.pointerFile.path)
+                cell.textLabel?.text = "Hình con trỏ hiện tại: " + (has ? "ảnh đã nhập" : "mặc định")
+                cell.textLabel?.textColor = t.mutedColor
+                cell.selectionStyle = .none
+            } else {
+                cell.textLabel?.text = "Dùng lại hình con trỏ mặc định"
+                cell.textLabel?.textColor = .systemRed
+                cell.imageView?.image = UIImage(systemName: "arrow.uturn.backward")
+                cell.imageView?.tintColor = .systemRed
             }
 
         case .cpp where indexPath.row == 0:
@@ -736,6 +758,12 @@ final class SettingsPageViewController: UITableViewController {
             } else {
                 presentImporter(.font)
             }
+        case .engine where indexPath.row == 5:
+            presentImporter(.pointer)
+        case .engine where indexPath.row == 7:
+            try? FileManager.default.removeItem(at: CatnipPaths.pointerFile)
+            tableView.reloadSections(idx([.engine]), with: .none)
+            settingsChanged()
         case .shell where indexPath.row == 2:
             chooseShell(from: tableView.cellForRow(at: indexPath))
         case .shell where indexPath.row == 3:
@@ -818,7 +846,7 @@ final class SettingsPageViewController: UITableViewController {
     private func presentImporter(_ kind: ImportKind) {
         importKind = kind
         // .tmTheme không có kiểu hệ thống riêng nên cho chọn mọi file rồi tự kiểm tra nội dung.
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: kind == .pointer ? [.image] : [.item], asCopy: true)
         picker.allowsMultipleSelection = false
         picker.delegate = self
         present(picker, animated: true)
@@ -1065,6 +1093,12 @@ extension SettingsPageViewController: UIDocumentPickerDelegate {
             case .font:
                 let font = try FontStore.shared.importFont(from: url)
                 SettingsStore.shared.update { $0.fontName = font.postScriptName }
+            case .pointer:
+                guard let img = UIImage(data: try Data(contentsOf: url)), let png = img.pngData() else {
+                    throw NSError(domain: "Catnip", code: 1, userInfo: [NSLocalizedDescriptionKey: "Không đọc được ảnh này."])
+                }
+                try FileManager.default.createDirectory(at: CatnipPaths.root, withIntermediateDirectories: true)
+                try png.write(to: CatnipPaths.pointerFile, options: .atomic)
             }
             tableView.reloadData()
             settingsChanged()

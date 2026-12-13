@@ -100,6 +100,7 @@ final class EngineViewController: UIViewController {
         guard let w = view.window else { return }
         guard SettingsStore.shared.settings.engineVirtualCursor else { stopCursor(); return }
         cursorOverlay = EngineCursorOverlay.install(in: w)
+        cursorOverlay?.applyPointerSettings()
         cursorTimer?.invalidate()
         cursorTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.refreshCursorState() }
         refreshCursorState()
@@ -329,9 +330,12 @@ final class EngineViewController: UIViewController {
         let c = canvas.frame
         let k = uiScale
         let bs = 44 * k
-        let left = max(view.safeAreaInsets.left, 0) + 10
+        let right = SettingsStore.shared.settings.engineToolsRight
+        let edgeL = c.minX + max(view.safeAreaInsets.left, 0) + 10
+        let edgeR = c.maxX - max(view.safeAreaInsets.right, 0) - 10
+        let tw = bs + 6
         toolPalette.layer.cornerRadius = 14 * k
-        toolPalette.frame = CGRect(x: c.minX + left, y: c.minY + 10, width: bs + 6, height: CGFloat(toolButtons.count) * bs + 8)
+        toolPalette.frame = CGRect(x: right ? edgeR - tw : edgeL, y: c.minY + 10, width: tw, height: CGFloat(toolButtons.count) * bs + 8)
         let sym = UIImage.SymbolConfiguration(pointSize: 18 * k, weight: .regular)
         for (i, b) in toolButtons.enumerated() {
             b.frame = CGRect(x: 3, y: 4 + CGFloat(i) * bs, width: bs, height: bs)
@@ -340,7 +344,7 @@ final class EngineViewController: UIViewController {
         }
         let pw = 60 * k
         viewPanel.layer.cornerRadius = 14 * k
-        viewPanel.frame = CGRect(x: c.maxX - pw - max(view.safeAreaInsets.right, 0) - 10, y: c.minY + 10, width: pw, height: 128 * k)
+        viewPanel.frame = CGRect(x: right ? edgeL : edgeR - pw, y: c.minY + 10, width: pw, height: 128 * k)
         zoomButton.frame = CGRect(x: 2 * k, y: 4 * k, width: 56 * k, height: 36 * k)
         zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize: max(9, 12 * k), weight: .semibold)
         gridButton.frame = CGRect(x: 6 * k, y: 40 * k, width: 48 * k, height: 40 * k)

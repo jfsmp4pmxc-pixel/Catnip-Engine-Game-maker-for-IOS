@@ -224,12 +224,8 @@ final class EngineCursorOverlay: UIView {
         pointer.contentMode = .scaleAspectFit
         pointer.layer.shadowColor = UIColor.black.cgColor
         pointer.layer.shadowOpacity = 0.45; pointer.layer.shadowRadius = 2; pointer.layer.shadowOffset = CGSize(width: 0, height: 1)
-        let img = Self.loadPointer()
-        pointer.image = img
-        let h: CGFloat = 32
-        let w = img.map { $0.size.height > 0 ? h * $0.size.width / $0.size.height : h } ?? h
-        pointer.frame = CGRect(x: 0, y: 0, width: min(w, 64), height: h)
         addSubview(pointer)
+        applyPointerSettings()
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -238,7 +234,22 @@ final class EngineCursorOverlay: UIView {
         return bounds.contains(point) ? self : nil
     }
 
+    private var pointerStamp = ""
+    /// Nạp lại hình / kích thước con trỏ khi người dùng đổi trong Cài đặt.
+    func applyPointerSettings() {
+        let h = CGFloat(min(max(SettingsStore.shared.settings.engineCursorSize, 16), 96))
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: CatnipPaths.pointerFile.path)[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+        let stamp = "\(h)|\(mtime)"
+        guard stamp != pointerStamp else { return }
+        pointerStamp = stamp
+        let img = Self.loadPointer()
+        pointer.image = img
+        let w = img.map { $0.size.height > 0 ? h * $0.size.width / $0.size.height : h } ?? h
+        pointer.frame = CGRect(x: cursor.x, y: cursor.y, width: min(w, h * 2), height: h)
+    }
+
     private static func loadPointer() -> UIImage? {
+        if let i = UIImage(contentsOfFile: CatnipPaths.pointerFile.path) { return i }
         let candidates: [(String, String?)] = [("pointer", "assets"), ("pointer", "Assets"), ("pointer", nil)]
         for (name, dir) in candidates {
             if let p = Bundle.main.path(forResource: name, ofType: "png", inDirectory: dir), let i = UIImage(contentsOfFile: p) { return i }
@@ -280,6 +291,7 @@ final class EngineCursorOverlay: UIView {
     private var speed: CGFloat { CGFloat(min(max(SettingsStore.shared.settings.engineCursorSpeed, 0.3), 4)) }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        applyPointerSettings()
         let first = last.isEmpty
         for t in touches { last[ObjectIdentifier(t)] = t.location(in: self) }
         if first {
