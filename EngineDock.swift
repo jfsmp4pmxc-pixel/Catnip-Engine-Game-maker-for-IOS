@@ -72,16 +72,21 @@ final class EngineNumberRow: UIView, UITextFieldDelegate {
     }
     @objc private func scrub(_ g: UIPanGestureRecognizer) {
         switch g.state {
-        case .began: scrubStart = value; onBegin?()
-        case .changed:
-            let steps = (g.translation(in: self).x / 6).rounded()
-            let v = ((scrubStart + Double(steps) * step) * 100).rounded() / 100
-            value = v
-            field.text = Self.format(v)
-            onChange?(v)
+        case .began: beginScrub()
+        case .changed: scrub(dx: g.translation(in: self).x)
         default: break
         }
     }
+    fileprivate func beginScrub() { scrubStart = value; onBegin?() }
+    fileprivate func scrub(dx: CGFloat) {
+        let steps = (dx / 6).rounded()
+        let v = ((scrubStart + Double(steps) * step) * 100).rounded() / 100
+        value = v
+        field.text = Self.format(v)
+        onChange?(v)
+    }
+    fileprivate func focusField() { field.becomeFirstResponder() }
+    fileprivate var labelWidth: CGFloat { bounds.width * 0.5 }
     func textFieldShouldReturn(_ textField: UITextField) -> Bool { textField.resignFirstResponder(); return true }
     func textFieldDidEndEditing(_ textField: UITextField) { field.text = Self.format(value) }
 }
@@ -92,7 +97,7 @@ final class EngineHierarchyView: UIView, UITableViewDataSource, UITableViewDeleg
     let doc: EngineDocument
     private let bar = UIView()
     private let countLabel = UILabel()
-    private let addButton = UIButton(type: .system)
+    private let addButton = EngineMenuButton(type: .system)
     private let table = UITableView(frame: .zero, style: .plain)
 
     init(doc: EngineDocument) {
@@ -108,10 +113,11 @@ final class EngineHierarchyView: UIView, UITableViewDataSource, UITableViewDeleg
         cfg.cornerStyle = .capsule
         cfg.buttonSize = .small
         addButton.configuration = cfg
-        addButton.showsMenuAsPrimaryAction = true
-        addButton.menu = UIMenu(title: "Thêm đối tượng", children: EngineNodeType.allCases.map { type in
-            UIAction(title: type.title, image: UIImage(systemName: type.symbol)) { [weak self] _ in self?.doc.add(type) }
-        })
+        addButton.setItems { [weak self] in
+            EngineNodeType.allCases.map { type in
+                EngineMenuItem(title: type.title, symbol: type.symbol) { self?.doc.add(type) }
+            }
+        }
         table.dataSource = self; table.delegate = self
         table.rowHeight = 46
         table.register(UITableViewCell.self, forCellReuseIdentifier: "n")
@@ -192,13 +198,20 @@ final class EngineHierarchyView: UIView, UITableViewDataSource, UITableViewDeleg
         let id = node(at: indexPath.row).id
         return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             guard let self = self else { return nil }
-            return UIMenu(children: [
-                UIAction(title: "Nhân đôi", image: UIImage(systemName: "plus.square.on.square")) { _ in self.doc.duplicate(id) },
-                UIAction(title: "Đưa lên trên", image: UIImage(systemName: "square.2.layers.3d.top.filled")) { _ in self.doc.move(id, by: 1) },
-                UIAction(title: "Đưa xuống dưới", image: UIImage(systemName: "square.2.layers.3d.bottom.filled")) { _ in self.doc.move(id, by: -1) },
-                UIAction(title: "Xoá", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in self.doc.delete(id) }
-            ])
+            return UIMenu(children: self.rowMenuItems(id).map { item in
+                UIAction(title: item.title, image: item.symbol.flatMap { UIImage(systemName: $0) },
+                         attributes: item.destructive ? .destructive : []) { _ in item.handler() }
+            })
         }
+    }
+
+    fileprivate func rowMenuItems(_ id: String) -> [EngineMenuItem] {
+        [
+            EngineMenuItem(title: "Nhân đôi", symbol: "plus.square.on.square") { [weak self] in self?.doc.duplicate(id) },
+            EngineMenuItem(title: "Đưa lên trên", symbol: "square.2.layers.3d.top.filled") { [weak self] in self?.doc.move(id, by: 1) },
+            EngineMenuItem(title: "Đưa xuống dưới", symbol: "square.2.layers.3d.bottom.filled") { [weak self] in self?.doc.move(id, by: -1) },
+            EngineMenuItem(title: "Xoá", symbol: "trash", destructive: true) { [weak self] in self?.doc.delete(id) }
+        ]
     }
 }
 
@@ -390,15 +403,16 @@ final class EngineInspectorView: UIView {
         let available = ["Script", "Collider", "Rigidbody", "Animator", "Âm thanh"].filter { !n.components.contains($0) }
         var cfg = UIButton.Configuration.tinted()
         cfg.title = "Thêm thành phần"; cfg.image = UIImage(systemName: "plus.circle"); cfg.imagePadding = 6
-        let add = UIButton(configuration: cfg)
+        let add = EngineMenuButton(configuration: cfg)
         add.tintColor = t.accentColor
-        add.showsMenuAsPrimaryAction = true
-        add.menu = UIMenu(children: available.map { name in
-            UIAction(title: name) { [weak self] _ in
-                self?.doc.beginChange()
-                self?.doc.updateNode(id) { $0.components.append(name) }
+        add.setItems { [weak self] in
+            available.map { name in
+                EngineMenuItem(title: name) {
+                    self?.doc.beginChange()
+                    self?.doc.updateNode(id) { $0.components.append(name) }
+                }
             }
-        })
+        }
         stack.addArrangedSubview(fixed(add, 40))
 
         stack.addArrangedSubview(header("Hành động"))
@@ -440,16 +454,17 @@ final class EngineInspectorView: UIView {
         }
         numberRows["sw"] = w; numberRows["sh"] = h
         var pcfg = UIButton.Configuration.tinted(); pcfg.title = "Cỡ màn hình"; pcfg.image = UIImage(systemName: "iphone"); pcfg.imagePadding = 6
-        let presets = UIButton(configuration: pcfg)
-        presets.showsMenuAsPrimaryAction = true
+        let presets = EngineMenuButton(configuration: pcfg)
         let list: [(String, Double, Double)] = [("Điện thoại dọc 360×640", 360, 640), ("Điện thoại ngang 640×360", 640, 360),
                                                ("iPhone 390×844", 390, 844), ("Máy tính bảng 768×1024", 768, 1024), ("HD 1280×720", 1280, 720)]
-        presets.menu = UIMenu(children: list.map { item in
-            UIAction(title: item.0) { [weak self] _ in
-                self?.doc.beginChange()
-                self?.doc.mutate { $0.width = item.1; $0.height = item.2 }
+        presets.setItems { [weak self] in
+            list.map { item in
+                EngineMenuItem(title: item.0) {
+                    self?.doc.beginChange()
+                    self?.doc.mutate { $0.width = item.1; $0.height = item.2 }
+                }
             }
-        })
+        }
         stack.addArrangedSubview(fixed(presets, 40))
         let well = UIColorWell()
         well.supportsAlpha = false
@@ -644,7 +659,8 @@ final class EngineDockView: UIView {
     private let header = UIView()
     private let border = UIView()
     var showsGrabber = true { didSet { setNeedsLayout() } }
-    var onGrabPan: ((UIPanGestureRecognizer) -> Void)?
+    /// (trạng thái, dịch chuyển dọc, vận tốc dọc) khi kéo thanh tiêu đề của bảng.
+    var onGrab: ((UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     var onHeaderTap: (() -> Void)?
     var tab: Tab { Tab(rawValue: segment.selectedSegmentIndex) ?? .hierarchy }
     static let headerHeight: CGFloat = 56
@@ -690,7 +706,9 @@ final class EngineDockView: UIView {
         if tab == .assets { assets.reload() }
     }
 
-    @objc private func panned(_ g: UIPanGestureRecognizer) { onGrabPan?(g) }
+    @objc private func panned(_ g: UIPanGestureRecognizer) {
+        onGrab?(g.state, g.translation(in: superview).y, g.velocity(in: superview).y)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -704,4 +722,43 @@ final class EngineDockView: UIView {
         let body = CGRect(x: 0, y: hh, width: bounds.width, height: max(bounds.height - hh, 0))
         for v in [hierarchy, inspector, assets, console] as [UIView] { v.frame = body }
     }
+}
+
+
+// MARK: - Con trỏ chuột ảo
+
+extension EngineNumberRow: EngineCursorTarget {
+    func cursorClick(at p: CGPoint, right: Bool) -> Bool {
+        guard !right else { return false }
+        focusField()
+        return true
+    }
+    func cursorDragBegan(at p: CGPoint) -> Bool {
+        guard p.x < labelWidth else { return false }       // kéo trên nhãn = chỉnh nhanh; kéo ở ô số = cuộn bảng
+        beginScrub()
+        return true
+    }
+    func cursorDragMoved(to p: CGPoint, translation: CGPoint) { scrub(dx: translation.x) }
+}
+
+extension EngineHierarchyView: EngineCursorTarget {
+    func cursorClick(at p: CGPoint, right: Bool) -> Bool {
+        guard right else { return false }
+        let tp = convert(p, to: table)
+        guard let ip = table.indexPathForRow(at: tp) else { return false }
+        let id = node(at: ip.row).id
+        doc.selectedID = id
+        EngineMenuPopup.show(from: nil, at: convert(p, to: window), items: rowMenuItems(id), in: window)
+        return true
+    }
+}
+
+extension EngineDockView: EngineCursorTarget {
+    func cursorDragBegan(at p: CGPoint) -> Bool {
+        guard showsGrabber, p.y < Self.headerHeight else { return false }
+        onGrab?(.began, 0, 0)
+        return true
+    }
+    func cursorDragMoved(to p: CGPoint, translation: CGPoint) { onGrab?(.changed, translation.y, 0) }
+    func cursorDragEnded() { onGrab?(.ended, 0, 0) }
 }

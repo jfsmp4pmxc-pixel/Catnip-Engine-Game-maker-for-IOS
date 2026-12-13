@@ -113,6 +113,9 @@ struct AppSettings: Codable {
     var useTabs: Bool = false           // true = thụt lề bằng ký tự Tab
     var suggestFontSize: Double = 14     // cỡ chữ cửa sổ gợi ý code
     var codeSuggest: Bool = true         // cửa sổ gợi ý code khi gõ
+    var engineToolScale: Double = 0.8    // cỡ bộ công cụ nổi của Catnip Engine (0.5…1.3)
+    var engineCursorSpeed: Double = 1.2  // tốc độ con trỏ chuột ảo (0.3…4)
+    var engineVirtualCursor: Bool = true // điều khiển trình soạn Catnip Engine bằng con trỏ chuột ảo (tắt = cảm ứng thường)
     var showHiddenFiles: Bool = false   // hiện file/thư mục ẩn (tên bắt đầu bằng dấu chấm) trong cây file
     var spellCheckMarkdown: Bool = true // soát lỗi chính tả tiếng Việt trong file Markdown (tô đỏ)
     var clangSetupDone: Bool = false    // đã qua bước tải Clang++ ở setup (cài xong hoặc bỏ qua)
@@ -147,6 +150,9 @@ struct AppSettings: Codable {
         showHiddenFiles = try c.decodeIfPresent(Bool.self, forKey: .showHiddenFiles) ?? false
         suggestFontSize = min(max(try c.decodeIfPresent(Double.self, forKey: .suggestFontSize) ?? 14, 9), 28)
         codeSuggest = try c.decodeIfPresent(Bool.self, forKey: .codeSuggest) ?? true
+        engineToolScale = min(max(try c.decodeIfPresent(Double.self, forKey: .engineToolScale) ?? 0.8, 0.5), 1.3)
+        engineCursorSpeed = min(max(try c.decodeIfPresent(Double.self, forKey: .engineCursorSpeed) ?? 1.2, 0.3), 4)
+        engineVirtualCursor = try c.decodeIfPresent(Bool.self, forKey: .engineVirtualCursor) ?? true
         spellCheckMarkdown = try c.decodeIfPresent(Bool.self, forKey: .spellCheckMarkdown) ?? true
         clangSetupDone  = try c.decodeIfPresent(Bool.self, forKey: .clangSetupDone) ?? false
         clangPackURL    = try c.decodeIfPresent(String.self, forKey: .clangPackURL) ?? ""

@@ -320,7 +320,7 @@ extension ProjectListViewController: UITableViewDataSource, UITableViewDelegate 
 final class SettingsPageViewController: UITableViewController {
 
     enum Section: Int, CaseIterable {
-        case theme, font, size, editing, markdown, screen, shell, cpp
+        case theme, font, size, editing, markdown, screen, shell, cpp, engine
 
         var title: String {
             switch self {
@@ -332,13 +332,14 @@ final class SettingsPageViewController: UITableViewController {
             case .screen:  return "MÀN HÌNH"
             case .shell:   return "SHELL"
             case .cpp:     return "C++"
+            case .engine:  return "CATNIP ENGINE"
             }
         }
     }
 
     /// Mỗi trang con của Cài đặt gom vài nhóm hàng.
     enum Page {
-        case appearance, font, editing, markdown, shell, cpp
+        case appearance, font, editing, markdown, shell, cpp, engine
 
         var title: String {
             switch self {
@@ -348,6 +349,7 @@ final class SettingsPageViewController: UITableViewController {
             case .markdown:   return "Trình xem Markdown"
             case .shell:      return "Shell và Linux"
             case .cpp:        return "C++"
+            case .engine:     return "Catnip Engine"
             }
         }
 
@@ -359,6 +361,7 @@ final class SettingsPageViewController: UITableViewController {
             case .markdown:   return [.markdown]
             case .shell:      return [.shell]
             case .cpp:        return [.cpp]
+            case .engine:     return [.engine]
             }
         }
     }
@@ -423,6 +426,7 @@ final class SettingsPageViewController: UITableViewController {
         case .markdown: return "\"Theo giao diện app\" dùng sáng/tối theo theme của editor; GitHub Sáng và GitHub Tối cố định kiểu hiển thị."
         case .screen: return "Bật để màn hình và bàn phím luôn ở chiều dọc. Game LÖVE vẫn tự chọn hướng của nó."
         case .cpp:    return "Mặc định nút Chạy dùng Clang++ native (JIT): tải một lần, cần app có quyền JIT. Có thể chuyển sang g++ trong iSH làm dự phòng."
+        case .engine: return "Trình soạn Catnip Engine tắt cảm ứng trực tiếp và dùng con trỏ chuột ảo: kéo 1 ngón để di chuyển con trỏ, chạm 1 ngón = chuột trái, chạm 2 ngón = chuột phải, chạm đôi rồi kéo = kéo thả, kéo 2 ngón = cuộn, chụm 2 ngón = thu phóng khung cảnh. Hình con trỏ lấy từ assets/pointer.png. Khi bấm Chạy thử, cảm ứng trở lại bình thường và con trỏ ẩn."
         case .shell:  return "Hiện nút shell ở danh sách dự án và trong menu ⋯ của editor. Mỗi dự án nằm ở /root/<tên dự án> trong shell (khoảng trắng đổi thành _); mở dự án thì shell tự vào thư mục đó. Cài lại bộ công cụ chạy lại apk add bash vim python3 g++ nasm."
         default:      return nil
         }
@@ -446,6 +450,7 @@ final class SettingsPageViewController: UITableViewController {
         case .screen:  return 1
         case .shell:   return IshAvailability.isEmbedded ? 4 : 3   // bật shell + cỡ chữ shell + loại shell (+ cài lại bộ công cụ Linux)
         case .cpp:     return 2
+        case .engine:  return 3                         // công tắc con trỏ + thanh trượt tốc độ + thanh trượt cỡ bộ công cụ
         }
     }
 
@@ -465,6 +470,42 @@ final class SettingsPageViewController: UITableViewController {
             onChange(st.value)
         }, for: .valueChanged)
         cell.accessoryView = stepper
+    }
+
+    /// Hàng có thanh trượt: nhãn kèm giá trị ở trên, thanh trượt ở dưới.
+    private func sliderCell(_ cell: UITableViewCell, text: String, value: Double, range: ClosedRange<Double>,
+                            format: @escaping (Double) -> String, onChange: @escaping (Double) -> Void) {
+        cell.selectionStyle = .none
+        cell.textLabel?.text = nil
+        let t = Appearance.theme
+        let label = UILabel()
+        label.font = .systemFont(ofSize: 16)
+        label.textColor = t.fgColor
+        label.text = text + ": " + format(value)
+        let slider = UISlider()
+        slider.minimumValue = Float(range.lowerBound)
+        slider.maximumValue = Float(range.upperBound)
+        slider.value = Float(value)
+        slider.tintColor = t.accentColor
+        slider.addAction(UIAction { _ in
+            let v = (Double(slider.value) * 20).rounded() / 20        // làm tròn theo 0,05
+            label.text = text + ": " + format(v)
+            onChange(v)
+        }, for: .valueChanged)
+        for v in [label, slider] as [UIView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            cell.contentView.addSubview(v)
+        }
+        let g = cell.contentView.layoutMarginsGuide
+        NSLayoutConstraint.activate([
+            label.topAnchor.constraint(equalTo: g.topAnchor, constant: 6),
+            label.leadingAnchor.constraint(equalTo: g.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+            slider.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 8),
+            slider.leadingAnchor.constraint(equalTo: g.leadingAnchor),
+            slider.trailingAnchor.constraint(equalTo: g.trailingAnchor),
+            slider.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -6)
+        ])
     }
 
     private func switchCell(_ cell: UITableViewCell, text: String, isOn: Bool,
@@ -631,6 +672,24 @@ final class SettingsPageViewController: UITableViewController {
                 cell.textLabel?.textColor = t.accentColor
                 cell.imageView?.image = UIImage(systemName: "arrow.down.circle")
                 cell.imageView?.tintColor = t.accentColor
+            }
+
+        case .engine:
+            if indexPath.row == 0 {
+                switchCell(cell, text: "Điều khiển bằng con trỏ chuột ảo", isOn: st.engineVirtualCursor) { [weak self] on in
+                    SettingsStore.shared.update { $0.engineVirtualCursor = on }
+                    self?.settingsChanged()
+                }
+            } else if indexPath.row == 1 {
+                sliderCell(cell, text: "Tốc độ con trỏ", value: st.engineCursorSpeed, range: 0.3...4,
+                           format: { String(format: "%.2f×", $0) }) { v in
+                    SettingsStore.shared.update { $0.engineCursorSpeed = v }
+                }
+            } else {
+                sliderCell(cell, text: "Cỡ bộ công cụ", value: st.engineToolScale, range: 0.5...1.3,
+                           format: { "\(Int(($0 * 100).rounded()))%" }) { v in
+                    SettingsStore.shared.update { $0.engineToolScale = v }
+                }
             }
 
         case .cpp where indexPath.row == 0:
@@ -856,6 +915,10 @@ final class SettingsViewController: UITableViewController {
             Row(title: "Shell và Linux", symbol: "terminal", summary: {
                 (SettingsStore.shared.settings.shellEnabled ? "Bật · " : "Tắt · ") + ShellChoice.current.displayName
             }, open: page(.shell)),
+            Row(title: "Catnip Engine", symbol: "cursorarrow.rays", summary: {
+                let st = SettingsStore.shared.settings
+                return (st.engineVirtualCursor ? "Con trỏ ảo · " : "Cảm ứng · ") + "bộ công cụ \(Int((st.engineToolScale * 100).rounded()))%"
+            }, open: page(.engine)),
             Row(title: "C++ (Clang++)", symbol: "hammer", summary: { ClangToolchain.isInstalled ? "Đã cài" : "Chưa cài" }, open: page(.cpp)),
             Row(title: "C2o (.2o)", symbol: "shippingbox", summary: {
                 let n = TwooLibraries.installed.count

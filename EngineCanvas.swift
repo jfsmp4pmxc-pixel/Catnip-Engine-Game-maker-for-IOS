@@ -48,6 +48,7 @@ final class EngineCanvasView: UIView, UIGestureRecognizerDelegate {
     private var startTouchScreen: CGPoint = .zero
     private var pinchStartZoom: CGFloat = 1
     private var panStartOrigin: CGPoint = .zero
+    fileprivate var lastCursorClick: TimeInterval = 0
 
     init(doc: EngineDocument) {
         self.doc = doc
@@ -312,7 +313,15 @@ final class EngineCanvasView: UIView, UIGestureRecognizerDelegate {
     @objc private func onePan(_ g: UIPanGestureRecognizer) {
         let p = g.location(in: self)
         switch g.state {
-        case .began:
+        case .began: beginPan(at: p)
+        case .changed: updatePan(translation: g.translation(in: self), at: p)
+        case .ended, .cancelled, .failed: endPan()
+        default: break
+        }
+    }
+
+    private func beginPan(at p: CGPoint) {
+        do {
             startTouchScreen = p
             startTouchWorld = toWorld(p)
             panStartOrigin = origin
@@ -343,8 +352,11 @@ final class EngineCanvasView: UIView, UIGestureRecognizerDelegate {
                     drag = tool == .move ? .move : (tool == .rotate ? .rotate : .scale)
                 }
             }
-        case .changed:
-            let tr = g.translation(in: self)
+        }
+    }
+
+    private func updatePan(translation tr: CGPoint, at p: CGPoint) {
+        do {
             switch drag {
             case .pan:
                 origin = CGPoint(x: panStartOrigin.x + tr.x, y: panStartOrigin.y + tr.y)
@@ -373,11 +385,12 @@ final class EngineCanvasView: UIView, UIGestureRecognizerDelegate {
                 doc.updateNode(id) { $0.scaleX = sn.scaleX * k; $0.scaleY = sn.scaleY * k }
             case .none: break
             }
-        case .ended, .cancelled, .failed:
-            if drag == .pan { onViewChanged?() }
-            drag = .none; dragID = nil; startNode = nil
-        default: break
         }
+    }
+
+    private func endPan() {
+        if drag == .pan { onViewChanged?() }
+        drag = .none; dragID = nil; startNode = nil
     }
 
     @objc private func twoPan(_ g: UIPanGestureRecognizer) {
@@ -400,5 +413,73 @@ final class EngineCanvasView: UIView, UIGestureRecognizerDelegate {
             zoomBy(target / zoom, around: g.location(in: self))
         default: break
         }
+    }
+}
+
+// MARK: - Con trỏ chuột ảo
+
+extension EngineCanvasView: EngineCursorTarget {
+    func cursorClick(at p: CGPoint, right: Bool) -> Bool {
+        guard !playMode else { return false }
+        let hit = hitTest(world: toWorld(p))
+        let now = Date().timeIntervalSinceReferenceDate
+        if right {
+            doc.selectedID = hit?.id
+            let win = window
+            let at = convert(p, to: win)
+            var items: [EngineMenuItem] = []
+            if let n = hit {
+                let id = n.id
+                items = [
+                    EngineMenuItem(title: "Nhân đôi", symbol: "plus.square.on.square") { [weak self] in self?.doc.duplicate(id) },
+                    EngineMenuItem(title: "Đưa lên trên", symbol: "square.2.layers.3d.top.filled") { [weak self] in self?.doc.move(id, by: 1) },
+                    EngineMenuItem(title: "Đưa xuống dưới", symbol: "square.2.layers.3d.bottom.filled") { [weak self] in self?.doc.move(id, by: -1) },
+                    EngineMenuItem(title: "Xoá", symbol: "trash", destructive: true) { [weak self] in self?.doc.delete(id) }
+                ]
+            } else {
+                let w = toWorld(p)
+                items = EngineNodeType.allCases.map { type in
+                    EngineMenuItem(title: "Thêm " + type.title, symbol: type.symbol) { [weak self] in
+                        guard let self = self else { return }
+                        self.doc.add(type)
+                        if let id = self.doc.selectedID {
+                            var x = Double(w.x), y = Double(w.y)
+                            if self.snap { x = (x / self.gridStep).rounded() * self.gridStep; y = (y / self.gridStep).rounded() * self.gridStep }
+                            self.doc.updateNode(id) { $0.x = x; $0.y = y }
+                        }
+                    }
+                }
+            }
+            EngineMenuPopup.show(from: nil, at: at, items: items, in: win)
+            return true
+        }
+        doc.selectedID = hit?.id
+        if hit == nil, now - lastCursorClick < 0.4 { resetView() }       // bấm đúp nền = vừa khung
+        lastCursorClick = hit == nil ? now : 0
+        onTapSelect?(hit)
+        return true
+    }
+
+    func cursorDragBegan(at p: CGPoint) -> Bool {
+        guard !playMode else { return false }
+        beginPan(at: p)
+        return true
+    }
+
+    func cursorDragMoved(to p: CGPoint, translation: CGPoint) { updatePan(translation: translation, at: p) }
+    func cursorDragEnded() { endPan() }
+
+    func cursorScroll(by d: CGPoint, at p: CGPoint) -> Bool {
+        guard !playMode else { return false }
+        origin = CGPoint(x: origin.x + d.x, y: origin.y + d.y)
+        setNeedsDisplay()
+        onViewChanged?()
+        return true
+    }
+
+    func cursorPinch(scale: CGFloat, at p: CGPoint) -> Bool {
+        guard !playMode else { return false }
+        zoomBy(min(max(scale, 0.8), 1.25), around: p)
+        return true
     }
 }

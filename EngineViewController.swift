@@ -3,7 +3,8 @@
 //  • iPhone: khung cảnh chiếm màn hình, bảng điều khiển là "bottom sheet" kéo được (thu gọn / vừa / lớn);
 //  • iPad hoặc xoay ngang: bảng điều khiển nằm bên phải;
 //  • Công cụ (cuộn/di chuyển/xoay/thu phóng) nổi ở mép trái, tiện ngón cái; chụm để thu phóng, hai ngón để cuộn;
-//  • Chạm đối tượng trên cảnh → tự mở tab Thuộc tính; nút Chạy thử chỉ hiện khung game (runtime sẽ làm sau).
+//  • Chạm đối tượng trên cảnh → tự mở tab Thuộc tính; nút Chạy thử chỉ hiện khung game (runtime sẽ làm sau);
+//  • Cảm ứng của toàn bộ giao diện bị chặn, điều khiển bằng con trỏ chuột ảo (EngineCursor.swift); Chạy thử thì cảm ứng trở lại bình thường.
 // Chưa build/kiểm chứng.
 
 import UIKit
@@ -27,11 +28,15 @@ final class EngineViewController: UIViewController {
     private let snapButton = UIButton(type: .system)
     private let playBadge = UILabel()
 
-    private var undoItem: UIBarButtonItem!
-    private var redoItem: UIBarButtonItem!
-    private var playItem: UIBarButtonItem!
-    private var moreItem: UIBarButtonItem!
+    private var undoItem: UIButton!
+    private var redoItem: UIButton!
+    private var playItem: UIButton!
+    private let moreItem = EngineMenuButton(type: .system)
     private var playing = false
+
+    private var cursorOverlay: EngineCursorOverlay?
+    private var cursorTimer: Timer?
+    private var uiScale: CGFloat { CGFloat(min(max(SettingsStore.shared.settings.engineToolScale, 0.5), 1.3)) }
 
     init(project: String) {
         self.project = project
@@ -59,7 +64,7 @@ final class EngineViewController: UIViewController {
             self.dock.select(.inspector)
             if self.detent == .collapsed { self.setDetent(.medium) }
         }
-        dock.onGrabPan = { [weak self] g in self?.dockPanned(g) }
+        dock.onGrab = { [weak self] st, ty, vy in self?.dockDrag(st, ty, vy) }
         dock.onHeaderTap = { [weak self] in if self?.detent == .collapsed { self?.setDetent(.medium) } }
         dock.assets.onOpenCode = { [weak self] in self?.openCodeEditor(nil) }
         dock.assets.onOpenFile = { [weak self] path in self?.openCodeEditor(path) }
@@ -78,9 +83,39 @@ final class EngineViewController: UIViewController {
         dock.assets.reload()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        startCursor()
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         doc.saveNow()
+        stopCursor()
+    }
+
+    // MARK: Con trỏ chuột ảo
+
+    private func startCursor() {
+        guard let w = view.window else { return }
+        guard SettingsStore.shared.settings.engineVirtualCursor else { stopCursor(); return }
+        cursorOverlay = EngineCursorOverlay.install(in: w)
+        cursorTimer?.invalidate()
+        cursorTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.refreshCursorState() }
+        refreshCursorState()
+    }
+
+    private func stopCursor() {
+        cursorTimer?.invalidate(); cursorTimer = nil
+        cursorOverlay?.uninstall(); cursorOverlay = nil
+        EngineMenuPopup.current?.dismiss()
+    }
+
+    /// Chạy thử, hoặc có màn hình khác phủ lên (bảng chọn màu…): tắt lớp phủ để cảm ứng dùng bình thường, ẩn con trỏ.
+    private func refreshCursorState() {
+        guard let o = cursorOverlay else { return }
+        let covered = presentedViewController != nil || navigationController?.topViewController !== self
+        o.passthrough = playing || covered
     }
 
     @objc private func saveNow() { doc.saveNow() }
@@ -102,26 +137,23 @@ final class EngineViewController: UIViewController {
         }
         for (i, tool) in EngineTool.allCases.enumerated() {
             let b = floatButton(tool.symbol)
-            b.frame.origin = CGPoint(x: 2, y: 4 + CGFloat(i) * 44)
+            _ = i
             b.accessibilityLabel = tool.title
             b.addAction(UIAction { [weak self] _ in self?.selectTool(tool) }, for: .touchUpInside)
             toolPalette.contentView.addSubview(b)
             toolButtons.append(b)
         }
         zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        zoomButton.frame = CGRect(x: 2, y: 4, width: 56, height: 36)
         zoomButton.addAction(UIAction { [weak self] _ in self?.canvas.resetView() }, for: .touchUpInside)
         gridButton.setImage(UIImage(systemName: "grid"), for: .normal)
-        gridButton.frame = CGRect(x: 6, y: 40, width: 48, height: 40)
         gridButton.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
-            self.canvas.showGrid.toggle(); self.updateToggleButtons(); self.rebuildMenu()
+            self.canvas.showGrid.toggle(); self.updateToggleButtons()
         }, for: .touchUpInside)
         snapButton.setImage(UIImage(systemName: "magnet"), for: .normal)
-        snapButton.frame = CGRect(x: 6, y: 80, width: 48, height: 40)
         snapButton.addAction(UIAction { [weak self] _ in
             guard let self = self else { return }
-            self.canvas.snap.toggle(); self.updateToggleButtons(); self.rebuildMenu()
+            self.canvas.snap.toggle(); self.updateToggleButtons()
         }, for: .touchUpInside)
         for b in [zoomButton, gridButton, snapButton] { viewPanel.contentView.addSubview(b) }
 
@@ -160,35 +192,48 @@ final class EngineViewController: UIViewController {
 
     // MARK: Thanh điều hướng
 
-    private func setupNavItems() {
-        undoItem = UIBarButtonItem(image: UIImage(systemName: "arrow.uturn.backward"), style: .plain, target: self, action: #selector(undoTapped))
-        redoItem = UIBarButtonItem(image: UIImage(systemName: "arrow.uturn.forward"), style: .plain, target: self, action: #selector(redoTapped))
-        playItem = UIBarButtonItem(image: UIImage(systemName: "play.fill"), style: .plain, target: self, action: #selector(playTapped))
-        moreItem = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu())
-        navigationItem.rightBarButtonItems = [moreItem, playItem, redoItem, undoItem]
-        rebuildMenu()
+    private func navButton(_ symbol: String, _ action: @escaping () -> Void) -> UIButton {
+        let b = UIButton(type: .system)
+        b.setImage(UIImage(systemName: symbol), for: .normal)
+        b.translatesAutoresizingMaskIntoConstraints = false
+        b.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        b.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        b.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        return b
     }
 
-    private func rebuildMenu() {
-        let grid = UIAction(title: "Hiện lưới", image: UIImage(systemName: "grid"), state: canvas.showGrid ? .on : .off) { [weak self] _ in
-            guard let self = self else { return }
-            self.canvas.showGrid.toggle(); self.updateToggleButtons(); self.rebuildMenu()
+    private func setupNavItems() {
+        navigationItem.hidesBackButton = true
+        let back = navButton("chevron.left") { [weak self] in
+            self?.doc.saveNow()
+            self?.navigationController?.popViewController(animated: true)
         }
-        let snap = UIAction(title: "Bắt dính lưới / góc", image: UIImage(systemName: "magnet"), state: canvas.snap ? .on : .off) { [weak self] _ in
-            guard let self = self else { return }
-            self.canvas.snap.toggle(); self.updateToggleButtons(); self.rebuildMenu()
-        }
-        let reset = UIAction(title: "Đặt lại khung nhìn", image: UIImage(systemName: "viewfinder")) { [weak self] _ in self?.canvas.resetView() }
-        let code = UIAction(title: "Mở trình soạn code", image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")) { [weak self] _ in
-            self?.openCodeEditor(nil)
-        }
-        let save = UIAction(title: "Lưu cảnh", image: UIImage(systemName: "square.and.arrow.down")) { [weak self] _ in
-            self?.doc.saveNow(); self?.doc.log("Đã lưu cảnh vào scene.cnscene")
-        }
-        moreItem.menu = UIMenu(children: [
-            UIMenu(options: .displayInline, children: [grid, snap, reset]),
-            UIMenu(options: .displayInline, children: [code, save])
-        ])
+        navigationItem.leftBarButtonItem = UIBarButtonItem(customView: back)
+        undoItem = navButton("arrow.uturn.backward") { [weak self] in self?.undoTapped() }
+        redoItem = navButton("arrow.uturn.forward") { [weak self] in self?.redoTapped() }
+        playItem = navButton("play.fill") { [weak self] in self?.playTapped() }
+        moreItem.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
+        moreItem.translatesAutoresizingMaskIntoConstraints = false
+        moreItem.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        moreItem.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        moreItem.setItems { [weak self] in self?.menuItems() ?? [] }
+        navigationItem.rightBarButtonItems = [moreItem, playItem, redoItem, undoItem].map { UIBarButtonItem(customView: $0) }
+    }
+
+    private func menuItems() -> [EngineMenuItem] {
+        [
+            EngineMenuItem(title: "Hiện lưới", symbol: "grid", checked: canvas.showGrid) { [weak self] in
+                self?.canvas.showGrid.toggle(); self?.updateToggleButtons()
+            },
+            EngineMenuItem(title: "Bắt dính lưới / góc", symbol: "magnet", checked: canvas.snap) { [weak self] in
+                self?.canvas.snap.toggle(); self?.updateToggleButtons()
+            },
+            EngineMenuItem(title: "Đặt lại khung nhìn", symbol: "viewfinder") { [weak self] in self?.canvas.resetView() },
+            EngineMenuItem(title: "Mở trình soạn code", symbol: "chevron.left.forwardslash.chevron.right") { [weak self] in self?.openCodeEditor(nil) },
+            EngineMenuItem(title: "Lưu cảnh", symbol: "square.and.arrow.down") { [weak self] in
+                self?.doc.saveNow(); self?.doc.log("Đã lưu cảnh vào scene.cnscene")
+            }
+        ]
     }
 
     @objc private func undoTapped() { doc.undo() }
@@ -198,8 +243,9 @@ final class EngineViewController: UIViewController {
         playing.toggle()
         canvas.playMode = playing
         canvas.tool = playing ? .hand : canvas.tool
-        playItem.image = UIImage(systemName: playing ? "stop.fill" : "play.fill")
+        playItem.setImage(UIImage(systemName: playing ? "stop.fill" : "play.fill"), for: .normal)
         playItem.tintColor = playing ? .systemRed : nil
+        refreshCursorState()
         toolPalette.isHidden = playing
         viewPanel.isHidden = playing
         playBadge.isHidden = !playing
@@ -239,6 +285,10 @@ final class EngineViewController: UIViewController {
         updateToggleButtons()
         selectTool(canvas.tool)
         updateZoomLabel()
+        if isViewLoaded, view.window != nil {
+            startCursor()
+            view.setNeedsLayout()
+        }
     }
 
     // MARK: Bố cục
@@ -277,9 +327,25 @@ final class EngineViewController: UIViewController {
 
     private func layoutFloating() {
         let c = canvas.frame
+        let k = uiScale
+        let bs = 44 * k
         let left = max(view.safeAreaInsets.left, 0) + 10
-        toolPalette.frame = CGRect(x: c.minX + left, y: c.minY + 10, width: 48, height: CGFloat(toolButtons.count) * 44 + 8)
-        viewPanel.frame = CGRect(x: c.maxX - 60 - max(view.safeAreaInsets.right, 0) - 10, y: c.minY + 10, width: 60, height: 128)
+        toolPalette.layer.cornerRadius = 14 * k
+        toolPalette.frame = CGRect(x: c.minX + left, y: c.minY + 10, width: bs + 6, height: CGFloat(toolButtons.count) * bs + 8)
+        let sym = UIImage.SymbolConfiguration(pointSize: 18 * k, weight: .regular)
+        for (i, b) in toolButtons.enumerated() {
+            b.frame = CGRect(x: 3, y: 4 + CGFloat(i) * bs, width: bs, height: bs)
+            b.setPreferredSymbolConfiguration(sym, forImageIn: .normal)
+            b.layer.cornerRadius = 10 * k
+        }
+        let pw = 60 * k
+        viewPanel.layer.cornerRadius = 14 * k
+        viewPanel.frame = CGRect(x: c.maxX - pw - max(view.safeAreaInsets.right, 0) - 10, y: c.minY + 10, width: pw, height: 128 * k)
+        zoomButton.frame = CGRect(x: 2 * k, y: 4 * k, width: 56 * k, height: 36 * k)
+        zoomButton.titleLabel?.font = .monospacedDigitSystemFont(ofSize: max(9, 12 * k), weight: .semibold)
+        gridButton.frame = CGRect(x: 6 * k, y: 40 * k, width: 48 * k, height: 40 * k)
+        snapButton.frame = CGRect(x: 6 * k, y: 80 * k, width: 48 * k, height: 40 * k)
+        for b in [gridButton, snapButton] { b.setPreferredSymbolConfiguration(sym, forImageIn: .normal) }
         let w = min(290, c.width - 40)
         playBadge.frame = CGRect(x: c.midX - w / 2, y: c.minY + 12, width: w, height: 28)
     }
@@ -299,19 +365,19 @@ final class EngineViewController: UIViewController {
         else { apply() }
     }
 
-    private func dockPanned(_ g: UIPanGestureRecognizer) {
+    private func dockDrag(_ state: UIGestureRecognizer.State, _ ty: CGFloat, _ vy: CGFloat) {
         guard !isWide else { return }
-        switch g.state {
+        switch state {
         case .began:
             isDraggingDock = true
             dragStartHeight = dock.frame.height
         case .changed:
             let minH = dockHeight(.collapsed), maxH = dockHeight(.large)
-            let h = min(max(dragStartHeight - g.translation(in: view).y, minH), maxH)
+            let h = min(max(dragStartHeight - ty, minH), maxH)
             dock.frame = CGRect(x: 0, y: view.bounds.height - h, width: view.bounds.width, height: h)
         case .ended, .cancelled, .failed:
             isDraggingDock = false
-            let v = g.velocity(in: view).y
+            let v = vy
             let h = dock.frame.height
             let all: [Detent] = [.collapsed, .medium, .large]
             var target = all.min { abs(dockHeight($0) - h) < abs(dockHeight($1) - h) } ?? .medium
