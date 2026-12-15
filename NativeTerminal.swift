@@ -57,10 +57,11 @@ final class NativeTerminalViewController: UIViewController, TerminalViewDelegate
 
     @objc private func applyTheme() {
         let t = Appearance.theme
-        Appearance.style(navigationController)
-        view.backgroundColor = t.bgColor
-        term.nativeBackgroundColor = t.bgColor
-        term.nativeForegroundColor = t.fgColor
+        _ = t
+        IshStyle.styleNav(navigationController)
+        view.backgroundColor = IshStyle.bg
+        term.nativeBackgroundColor = IshStyle.bg
+        term.nativeForegroundColor = IshStyle.fg
         term.font = Appearance.codeFont(Appearance.terminalFontSize)
     }
 

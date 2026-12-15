@@ -32,6 +32,12 @@ protocol ShellBackend: AnyObject {
     var prompt: String { get }
     /// Chạy một dòng lệnh, trả về chữ cần hiện. `clear` = true thì xoá màn hình trước.
     func run(_ line: String) -> (output: String, clear: Bool)
+    /// Gợi ý hoàn thành khi bấm Tab: (dòng mới, danh sách phương án) hoặc nil.
+    func complete(_ line: String) -> (String, [String])?
+}
+
+extension ShellBackend {
+    func complete(_ line: String) -> (String, [String])? { nil }
 }
 
 private enum ShellError: LocalizedError {
@@ -109,6 +115,26 @@ final class BuiltinShell: ShellBackend {
         }
         if !cur.isEmpty || has { out.append(cur) }
         return out
+    }
+
+    // MARK: Hoàn thành bằng Tab (tên file / thư mục)
+
+    func complete(_ line: String) -> (String, [String])? {
+        guard let spaceIdx = line.lastIndex(of: " ") else { return nil }        // chỉ hoàn thành đối số, không hoàn thành tên lệnh
+        let head = String(line[...spaceIdx])
+        let token = String(line[line.index(after: spaceIdx)...])
+        let slash = token.lastIndex(of: "/")
+        let dirPart = slash.map { String(token[...$0]) } ?? ""
+        let prefix = slash.map { String(token[token.index(after: $0)...]) } ?? token
+        guard let dir = try? resolve(dirPart.isEmpty ? "." : dirPart),
+              let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return nil }
+        let matches = names.filter { $0.hasPrefix(prefix) && (prefix.hasPrefix(".") || !$0.hasPrefix(".")) }.sorted()
+        guard !matches.isEmpty else { return nil }
+        func decorated(_ n: String) -> String { isDir(dir.appendingPathComponent(n)) ? n + "/" : n }
+        if matches.count == 1 { return (head + dirPart + decorated(matches[0]), matches.map(decorated)) }
+        var common = matches[0]
+        for m in matches.dropFirst() { while !m.hasPrefix(common) { common.removeLast() } }
+        return (head + dirPart + common, matches.map(decorated))
     }
 
     // MARK: Chạy lệnh
@@ -321,6 +347,12 @@ final class ShellSession {
     private(set) var transcript = "Catnip shell · thư mục gốc \"/\" là Documents. Gõ help để xem lệnh.\n"
     private(set) var history: [String] = []
 
+    /// Ctrl-C: bỏ dòng đang gõ (hiện ^C).
+    func interrupt(partial: String) { transcript += backend.prompt + partial + "^C\n" }
+
+    /// Ghi một dòng ghi chú (danh sách gợi ý Tab) sau dòng đang gõ.
+    func note(_ text: String, prompt line: String) { transcript += backend.prompt + line + "\n" + text + "\n" }
+
     func submit(_ line: String) {
         transcript += backend.prompt + line + "\n"
         if !line.trimmingCharacters(in: .whitespaces).isEmpty, history.last != line { history.append(line) }
@@ -331,16 +363,98 @@ final class ShellSession {
     }
 }
 
+// MARK: - Kiểu iSH
+
+/// Bảng màu và thanh phím giống app iSH: nền đen, chữ trắng, thanh phím esc/ctrl/tab/mũi tên trên bàn phím.
+enum IshStyle {
+    static let bg = UIColor.black
+    static let fg = UIColor(white: 0.92, alpha: 1)
+    static let prompt = UIColor(red: 0.37, green: 0.84, blue: 0.37, alpha: 1)
+    static let key = UIColor(white: 0.22, alpha: 1)
+
+    static func styleNav(_ nav: UINavigationController?) {
+        guard let nav = nav else { return }
+        nav.overrideUserInterfaceStyle = .dark
+        let ap = UINavigationBarAppearance()
+        ap.configureWithOpaqueBackground()
+        ap.backgroundColor = bg
+        ap.shadowColor = .clear
+        ap.titleTextAttributes = [.foregroundColor: fg]
+        nav.navigationBar.standardAppearance = ap
+        nav.navigationBar.scrollEdgeAppearance = ap
+        nav.navigationBar.compactAppearance = ap
+        nav.navigationBar.tintColor = fg
+    }
+}
+
+/// Thanh phím phía trên bàn phím (esc, ctrl, tab, mũi tên, ký tự hay dùng).
+final class IshKeyBar: UIView {
+    var onKey: ((String) -> Void)?
+    var onCtrlChanged: ((Bool) -> Void)?
+    private var ctrlButton: UIButton?
+    private(set) var ctrlOn = false { didSet { ctrlButton?.backgroundColor = ctrlOn ? .systemBlue : IshStyle.key; onCtrlChanged?(ctrlOn) } }
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 46))
+        autoresizingMask = [.flexibleWidth]
+        backgroundColor = UIColor(white: 0.09, alpha: 1)
+        let scroll = UIScrollView()
+        scroll.showsHorizontalScrollIndicator = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(scroll)
+        let stack = UIStackView()
+        stack.axis = .horizontal; stack.spacing = 6; stack.alignment = .center
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: topAnchor), scroll.bottomAnchor.constraint(equalTo: bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor), scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 6),
+            stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -6),
+            stack.centerYAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerYAnchor)
+        ])
+        let keys: [(String, String)] = [("esc", "esc"), ("ctrl", "ctrl"), ("tab", "tab"),
+                                        ("↑", "up"), ("↓", "down"), ("←", "left"), ("→", "right"),
+                                        ("|", "|"), ("~", "~"), ("/", "/"), ("-", "-"), (".", "."), (">", ">"), ("$", "$"), ("&", "&")]
+        for (title, code) in keys {
+            let b = UIButton(type: .custom)
+            b.setTitle(title, for: .normal)
+            b.setTitleColor(.white, for: .normal)
+            b.titleLabel?.font = .monospacedSystemFont(ofSize: 16, weight: .medium)
+            b.backgroundColor = IshStyle.key
+            b.layer.cornerRadius = 7
+            b.translatesAutoresizingMaskIntoConstraints = false
+            b.widthAnchor.constraint(greaterThanOrEqualToConstant: title.count > 1 && code == title ? 48 : 38).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 34).isActive = true
+            b.addAction(UIAction { [weak self] _ in
+                guard let self = self else { return }
+                if code == "ctrl" { self.ctrlOn.toggle() } else { self.onKey?(code) }
+            }, for: .touchUpInside)
+            if code == "ctrl" { ctrlButton = b }
+            stack.addArrangedSubview(b)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Dùng 1 lần: trả true và tắt ctrl nếu đang bật.
+    func consumeCtrl() -> Bool {
+        guard ctrlOn else { return false }
+        ctrlOn = false
+        return true
+    }
+}
+
 // MARK: - Giao diện
 
-final class ShellViewController: UIViewController, UITextFieldDelegate {
+/// Catnip Shell kiểu iSH: một khung terminal đen, dấu nhắc và chữ gõ nằm ngay trong dòng, thanh phím phía trên bàn phím.
+final class ShellViewController: UIViewController, UITextViewDelegate {
 
     private let session = ShellSession.shared
-    private let output = UITextView()
-    private let input = UITextField()
-    private let promptLabel = UILabel()
-    private let bar = UIView()
+    private let term = UITextView()
+    private let keyBar = IshKeyBar()
+    private var inputStart = 0                  // vị trí (UTF-16) bắt đầu phần đang gõ
     private var historyIndex: Int?
+    private var draft = ""
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -348,127 +462,189 @@ final class ShellViewController: UIViewController, UITextFieldDelegate {
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             barButtonSystemItem: .done, target: self, action: #selector(doneTapped))
 
-        output.translatesAutoresizingMaskIntoConstraints = false
-        output.isEditable = false
-        output.alwaysBounceVertical = true
-        output.keyboardDismissMode = .interactive
-        output.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
-        view.addSubview(output)
-
-        bar.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(bar)
-
-        promptLabel.translatesAutoresizingMaskIntoConstraints = false
-        promptLabel.setContentHuggingPriority(.required, for: .horizontal)
-        promptLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        promptLabel.lineBreakMode = .byTruncatingHead
-        bar.addSubview(promptLabel)
-
-        input.translatesAutoresizingMaskIntoConstraints = false
-        input.autocapitalizationType = .none
-        input.autocorrectionType = .no
-        input.spellCheckingType = .no
-        input.smartDashesType = .no
-        input.smartQuotesType = .no
-        input.returnKeyType = .send
-        input.delegate = self
-        bar.addSubview(input)
-
-        let up = historyButton("chevron.up", delta: -1)
-        let down = historyButton("chevron.down", delta: 1)
-        bar.addSubview(up)
-        bar.addSubview(down)
+        term.translatesAutoresizingMaskIntoConstraints = false
+        term.delegate = self
+        term.backgroundColor = IshStyle.bg
+        term.textColor = IshStyle.fg
+        term.tintColor = IshStyle.fg
+        term.keyboardAppearance = .dark
+        term.autocapitalizationType = .none
+        term.autocorrectionType = .no
+        term.spellCheckingType = .no
+        term.smartDashesType = .no
+        term.smartQuotesType = .no
+        term.smartInsertDeleteType = .no
+        term.returnKeyType = .default
+        term.alwaysBounceVertical = true
+        term.keyboardDismissMode = .interactive
+        term.textContainerInset = UIEdgeInsets(top: 8, left: 6, bottom: 8, right: 6)
+        term.inputAccessoryView = keyBar
+        view.addSubview(term)
+        view.backgroundColor = IshStyle.bg
 
         NSLayoutConstraint.activate([
-            output.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            output.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            output.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            output.bottomAnchor.constraint(equalTo: bar.topAnchor),
-
-            bar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            bar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: 44),
-            bar.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-
-            promptLabel.leadingAnchor.constraint(equalTo: bar.safeAreaLayoutGuide.leadingAnchor, constant: 10),
-            promptLabel.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            promptLabel.widthAnchor.constraint(lessThanOrEqualTo: bar.widthAnchor, multiplier: 0.45),
-
-            input.leadingAnchor.constraint(equalTo: promptLabel.trailingAnchor, constant: 4),
-            input.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            input.trailingAnchor.constraint(equalTo: up.leadingAnchor),
-
-            down.trailingAnchor.constraint(equalTo: bar.safeAreaLayoutGuide.trailingAnchor, constant: -4),
-            down.centerYAnchor.constraint(equalTo: bar.centerYAnchor),
-            up.trailingAnchor.constraint(equalTo: down.leadingAnchor),
-            up.centerYAnchor.constraint(equalTo: bar.centerYAnchor)
+            term.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            term.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            term.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            term.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
         ])
 
-        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme),
-                                               name: .catnipSettingsChanged, object: nil)
+        keyBar.onKey = { [weak self] code in self?.keyPressed(code) }
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .catnipSettingsChanged, object: nil)
         applyTheme()
-        refreshOutput()
+        rebuild()
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        input.becomeFirstResponder()
-    }
-
-    private func historyButton(_ symbol: String, delta: Int) -> UIButton {
-        let b = UIButton(type: .system)
-        b.translatesAutoresizingMaskIntoConstraints = false
-        b.setImage(UIImage(systemName: symbol), for: .normal)
-        b.addAction(UIAction { [weak self] _ in self?.stepHistory(delta) }, for: .touchUpInside)
-        b.widthAnchor.constraint(equalToConstant: 36).isActive = true
-        b.heightAnchor.constraint(equalToConstant: 36).isActive = true
-        return b
+        term.becomeFirstResponder()
     }
 
     @objc private func applyTheme() {
-        let t = Appearance.theme
-        Appearance.style(navigationController)
-        view.backgroundColor = t.bgColor
-        output.backgroundColor = t.bgColor
-        output.textColor = t.fgColor
-        output.font = Appearance.codeFont(Appearance.terminalFontSize)
-        bar.backgroundColor = t.bg2Color
-        promptLabel.font = Appearance.codeFont(Appearance.terminalFontSize)
-        promptLabel.textColor = t.accentColor
-        input.font = Appearance.codeFont(Appearance.terminalFontSize)
-        input.textColor = t.fgColor
-        input.tintColor = t.accentColor
-        refreshOutput()
+        IshStyle.styleNav(navigationController)
+        term.font = Appearance.codeFont(Appearance.terminalFontSize)
+        rebuild(keepInput: true)
     }
 
-    private func refreshOutput() {
-        output.text = session.transcript
-        promptLabel.text = session.backend.prompt.trimmingCharacters(in: .whitespaces)
-        output.textColor = Appearance.theme.fgColor
-        let end = (output.text as NSString).length
-        if end > 0 { output.scrollRangeToVisible(NSRange(location: end - 1, length: 1)) }
+    // MARK: Hiển thị
+
+    private var attrs: [NSAttributedString.Key: Any] {
+        [.font: Appearance.codeFont(Appearance.terminalFontSize), .foregroundColor: IshStyle.fg]
+    }
+
+    private var currentInput: String {
+        let ns = term.text as NSString
+        return inputStart <= ns.length ? ns.substring(from: inputStart) : ""
+    }
+
+    /// Dựng lại toàn bộ chữ: lịch sử + dấu nhắc (+ dòng đang gõ nếu keepInput).
+    private func rebuild(keepInput: Bool = false) {
+        let typed = keepInput ? currentInput : ""
+        let s = NSMutableAttributedString(string: session.transcript, attributes: attrs)
+        let promptText = session.backend.prompt
+        var pa = attrs; pa[.foregroundColor] = IshStyle.prompt
+        s.append(NSAttributedString(string: promptText, attributes: pa))
+        inputStart = s.length
+        s.append(NSAttributedString(string: typed, attributes: attrs))
+        term.attributedText = s
+        term.typingAttributes = attrs
+        scrollToEnd()
+    }
+
+    private func scrollToEnd() {
+        let end = (term.text as NSString).length
+        term.selectedRange = NSRange(location: end, length: 0)
+        if end > 0 { term.scrollRangeToVisible(NSRange(location: end - 1, length: 1)) }
+    }
+
+    private func setInput(_ text: String) {
+        let ns = term.text as NSString
+        term.textStorage.replaceCharacters(in: NSRange(location: inputStart, length: ns.length - inputStart),
+                                           with: NSAttributedString(string: text, attributes: attrs))
+        scrollToEnd()
+    }
+
+    // MARK: Gõ
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        // Ctrl + chữ từ bàn phím chữ
+        if text.count == 1, keyBar.consumeCtrl() {
+            ctrlCombo(text.lowercased())
+            return false
+        }
+        if text.contains("\n") {
+            let ns = term.text as NSString
+            let before = range.location >= inputStart ? ns.substring(with: NSRange(location: inputStart, length: range.location - inputStart)) : currentInput
+            let after = range.location >= inputStart ? ns.substring(from: min(range.location + range.length, ns.length)) : ""
+            let parts = text.components(separatedBy: "\n")
+            submit(before + parts[0] + after)
+            return false
+        }
+        if range.location < inputStart {
+            // không cho sửa phần lịch sử: chuyển xuống cuối dòng đang gõ
+            if !text.isEmpty { setInput(currentInput + text) }
+            return false
+        }
+        return true
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        // gõ vào giữa lịch sử thì caret nhảy về cuối khi bắt đầu gõ; ở đây chỉ chặn chọn đè lên dấu nhắc khi caret rỗng ở vùng cũ không cần làm gì
+    }
+
+    private func submit(_ line: String) {
+        historyIndex = nil
+        session.submit(line)
+        rebuild()
+    }
+
+    // MARK: Phím trên thanh
+
+    private func keyPressed(_ code: String) {
+        switch code {
+        case "esc": setInput("")
+        case "tab": complete()
+        case "up": stepHistory(-1)
+        case "down": stepHistory(1)
+        case "left":
+            let r = term.selectedRange
+            if r.location > inputStart { term.selectedRange = NSRange(location: r.location - 1, length: 0) }
+        case "right":
+            let end = (term.text as NSString).length
+            let r = term.selectedRange
+            if r.location < end { term.selectedRange = NSRange(location: r.location + 1, length: 0) }
+        default:
+            if term.selectedRange.location < inputStart { setInput(currentInput + code) }
+            else { term.insertText(code) }
+        }
+    }
+
+    private func ctrlCombo(_ ch: String) {
+        switch ch {
+        case "c":
+            let partial = currentInput
+            session.interrupt(partial: partial)
+            rebuild()
+        case "l": submit("clear")
+        case "u": setInput("")
+        case "a": term.selectedRange = NSRange(location: inputStart, length: 0)
+        case "e": scrollToEnd()
+        case "w":
+            var s = currentInput
+            while s.last == " " { s.removeLast() }
+            while let c = s.last, c != " " { s.removeLast() }
+            setInput(s)
+        case "d": if currentInput.isEmpty { doneTapped() }
+        default: break
+        }
     }
 
     private func stepHistory(_ delta: Int) {
         let h = session.history
         guard !h.isEmpty else { return }
+        if historyIndex == nil { draft = currentInput }
         var i = historyIndex ?? h.count
         i = min(max(i + delta, 0), h.count)
         historyIndex = i
-        input.text = i == h.count ? "" : h[i]
+        setInput(i == h.count ? draft : h[i])
     }
 
-    @objc private func doneTapped() { dismiss(animated: true) }
+    private func complete() {
+        let line = currentInput
+        guard let (newLine, options) = session.backend.complete(line) else { return }
+        if newLine != line { setInput(newLine) }
+        else if options.count > 1 {
+            session.note(options.joined(separator: "  "), prompt: line)
+            rebuild(keepInput: false)
+            setInput(line)
+        }
+    }
 
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        let line = textField.text ?? ""
-        textField.text = ""
-        historyIndex = nil
-        session.submit(line)
-        refreshOutput()
-        return false
+    @objc private func doneTapped() {
+        term.resignFirstResponder()
+        dismiss(animated: true)
     }
 }
 

@@ -1,7 +1,7 @@
 // EngineViewController.swift — màn hình soạn của dự án "Catnip Engine" (phần vỏ giao diện).
 // Bố cục theo các game engine (Unity/Godot) nhưng chỉnh cho cảm ứng:
 //  • iPhone: khung cảnh chiếm màn hình, bảng điều khiển là "bottom sheet" kéo được (thu gọn / vừa / lớn);
-//  • iPad hoặc xoay ngang: bảng điều khiển nằm bên phải;
+//  • iPad hoặc xoay ngang: bảng điều khiển nằm bên trái;
 //  • Công cụ (cuộn/di chuyển/xoay/thu phóng) nổi ở mép trái, tiện ngón cái; chụm để thu phóng, hai ngón để cuộn;
 //  • Chạm đối tượng trên cảnh → tự mở tab Thuộc tính; nút Chạy thử chỉ hiện khung game (runtime sẽ làm sau);
 //  • Cảm ứng của toàn bộ giao diện bị chặn, điều khiển bằng con trỏ chuột ảo (EngineCursor.swift); Chạy thử thì cảm ứng trở lại bình thường.
@@ -311,8 +311,10 @@ final class EngineViewController: UIViewController {
         let top = view.safeAreaInsets.top
         if isWide {
             let dw = min(380, b.width * 0.38)
-            canvas.frame = CGRect(x: 0, y: top, width: b.width - dw, height: b.height - top)
-            dock.frame = CGRect(x: b.width - dw, y: top, width: dw, height: b.height - top)
+            // ngang/iPad: bảng điều khiển nằm bên TRÁI, khung cảnh bên phải
+            let sl = max(view.safeAreaInsets.left, 0)
+            dock.frame = CGRect(x: 0, y: top, width: dw + sl, height: b.height - top)
+            canvas.frame = CGRect(x: dw + sl, y: top, width: b.width - dw - sl, height: b.height - top)
             dock.layer.cornerRadius = 0
             dock.showsGrabber = false
         } else {
@@ -331,7 +333,7 @@ final class EngineViewController: UIViewController {
         let k = uiScale
         let bs = 44 * k
         let right = SettingsStore.shared.settings.engineToolsRight
-        let edgeL = c.minX + max(view.safeAreaInsets.left, 0) + 10
+        let edgeL = c.minX + (c.minX > 1 ? 0 : max(view.safeAreaInsets.left, 0)) + 10
         let edgeR = c.maxX - max(view.safeAreaInsets.right, 0) - 10
         let tw = bs + 6
         toolPalette.layer.cornerRadius = 14 * k

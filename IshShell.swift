@@ -74,9 +74,8 @@ final class IshRuntime: NSObject, TerminalViewDelegate {
     }
 
     @objc func applyTheme() {
-        let t = Appearance.theme
-        terminalView.nativeBackgroundColor = t.bgColor
-        terminalView.nativeForegroundColor = t.fgColor
+        terminalView.nativeBackgroundColor = IshStyle.bg
+        terminalView.nativeForegroundColor = IshStyle.fg
         terminalView.font = Appearance.codeFont(Appearance.terminalFontSize)
     }
 
@@ -475,9 +474,9 @@ final class IshShellViewController: UIViewController {
 
     @objc private func applyTheme() {
         let t = Appearance.theme
-        Appearance.style(navigationController)
-        view.backgroundColor = t.bgColor
-        statusLabel.textColor = t.fgColor
+        IshStyle.styleNav(navigationController)
+        view.backgroundColor = IshStyle.bg
+        statusLabel.textColor = IshStyle.fg
         statusLabel.font = .systemFont(ofSize: 15)
         progress.tintColor = t.accentColor
     }
