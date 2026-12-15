@@ -930,6 +930,8 @@ final class SettingsViewController: UITableViewController {
             { nav in nav?.pushViewController(SettingsPageViewController(page: p), animated: true) }
         }
         rows = [
+            Row(title: "Ngôn ngữ / Language", symbol: "globe", summary: { Loc.displayName },
+                open: { nav in Loc.presentPicker(from: nav?.topViewController) }),
             Row(title: "Giao diện", symbol: "paintbrush", summary: { Appearance.theme.name }, open: page(.appearance)),
             Row(title: "Font và cỡ chữ", symbol: "textformat.size", summary: {
                 let name = SettingsStore.shared.settings.fontName.flatMap { n in FontStore.shared.fonts.first { $0.postScriptName == n }?.displayName } ?? "Mặc định"
@@ -968,6 +970,7 @@ final class SettingsViewController: UITableViewController {
 
     @objc private func refreshAll() {
         refreshColors()
+        title = "Cài đặt"
         tableView.reloadData()
     }
 

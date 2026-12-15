@@ -115,6 +115,7 @@ struct AppSettings: Codable {
     var useTabs: Bool = false           // true = thụt lề bằng ký tự Tab
     var suggestFontSize: Double = 14     // cỡ chữ cửa sổ gợi ý code
     var codeSuggest: Bool = true         // cửa sổ gợi ý code khi gõ
+    var language: String = "vi"         // ngôn ngữ giao diện: "vi" | "en"
     var engineToolScale: Double = 0.8    // cỡ bộ công cụ nổi của Catnip Engine (0.5…1.3)
     var engineCursorSpeed: Double = 1.2  // tốc độ con trỏ chuột ảo (0.3…4)
     var engineCursorSize: Double = 32    // chiều cao con trỏ chuột ảo (pt, 16…96)
@@ -154,6 +155,7 @@ struct AppSettings: Codable {
         showHiddenFiles = try c.decodeIfPresent(Bool.self, forKey: .showHiddenFiles) ?? false
         suggestFontSize = min(max(try c.decodeIfPresent(Double.self, forKey: .suggestFontSize) ?? 14, 9), 28)
         codeSuggest = try c.decodeIfPresent(Bool.self, forKey: .codeSuggest) ?? true
+        language = (try c.decodeIfPresent(String.self, forKey: .language)) == "en" ? "en" : "vi"
         engineToolScale = min(max(try c.decodeIfPresent(Double.self, forKey: .engineToolScale) ?? 0.8, 0.5), 1.3)
         engineCursorSpeed = min(max(try c.decodeIfPresent(Double.self, forKey: .engineCursorSpeed) ?? 1.2, 0.3), 4)
         engineVirtualCursor = try c.decodeIfPresent(Bool.self, forKey: .engineVirtualCursor) ?? true

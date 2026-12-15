@@ -84,6 +84,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         UIDevice.current.beginGeneratingDeviceOrientationNotifications()
 
         CatnipPaths.prepare()
+        Loc.install()      // ngôn ngữ giao diện (vi/en)
 
         let w = UIWindow(frame: UIScreen.main.bounds)
         window = w

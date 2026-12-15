@@ -9,7 +9,7 @@ private func ghOpen(_ s: String) {
 
 private let ghRelative: RelativeDateTimeFormatter = {
     let f = RelativeDateTimeFormatter()
-    f.locale = Locale(identifier: "vi_VN")
+    f.locale = Loc.locale
     f.unitsStyle = .short
     return f
 }()
