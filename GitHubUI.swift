@@ -177,6 +177,12 @@ final class GitHubViewController: UITableViewController {
                     Item(title: "Xoá repo trên GitHub…", icon: "trash", destructive: true) { [weak self] in self?.deleteRepo() },
                     Item(title: "Ngắt kết nối repo", icon: "link.badge.plus", destructive: true) { [weak self] in self?.disconnect() },
                 ]))
+                s.append(Section(header: "Quản lý repo", footer: "Sửa mô tả, hiển thị, tính năng; xem lịch sử commit và thay đổi; mời hoặc xoá cộng tác viên; xem và quản lý fork.", items: [
+                    Item(title: "Thiết lập repo", subtitle: "Tên, mô tả, hiển thị, nhánh mặc định, tính năng…", icon: "slider.horizontal.3", chevron: true) { [weak self] in self?.openRepoSettings() },
+                    Item(title: "Commits", subtitle: "Lịch sử, chi tiết, tạo nhánh, đặt lại nhánh", icon: "clock.arrow.circlepath", chevron: true) { [weak self] in self?.openCommits() },
+                    Item(title: "Cộng tác viên", subtitle: "Mời, đổi quyền, xoá", icon: "person.2", chevron: true) { [weak self] in self?.openCollaborators() },
+                    Item(title: "Forks của repo", icon: "tuningfork", chevron: true) { [weak self] in self?.openForks(mine: false) },
+                ]))
                 s.append(Section(header: "Workflows", footer: "Muốn chạy thủ công, workflow phải có “on: workflow_dispatch” và đã nằm trên GitHub (nhớ Push trước).", items: [
                     Item(title: "Chạy workflow", icon: "play.circle", chevron: true) { [weak self] in self?.openWorkflows() },
                     Item(title: "Tình trạng workflows", icon: "list.bullet.rectangle", chevron: true) { [weak self] in self?.openRuns() },
@@ -191,6 +197,12 @@ final class GitHubViewController: UITableViewController {
                     Item(title: "Nhập owner/repo…", icon: "keyboard") { [weak self] in self?.enterRepo() },
                 ]))
             }
+        }
+        if GitHubAPI.shared.isSignedIn {
+            s.append(Section(header: "Fork", footer: "Dán link của bất kỳ repo công khai nào để fork về tài khoản của bạn rồi gắn vào dự án.", items: [
+                Item(title: "Fork repo từ link…", icon: "link.badge.plus") { [weak self] in self?.forkFromLink() },
+                Item(title: "Fork của tôi", icon: "tuningfork", chevron: true) { [weak self] in self?.openForks(mine: true) },
+            ]))
         }
         sections = s
         tableView.reloadData()
@@ -300,35 +312,104 @@ final class GitHubViewController: UITableViewController {
 
     private func createRepo() {
         let suggestion = project.replacingOccurrences(of: " ", with: "-")
-        promptText(title: "Tạo repo mới", message: "Tên repo trên tài khoản của bạn.", placeholder: "tên-repo",
-                   initial: suggestion, confirm: "Tiếp") { [weak self] text in
-            guard let self = self else { return }
-            let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { return }
-            let sheet = UIAlertController(title: "Chế độ hiển thị", message: "“\(name)” nên riêng tư hay công khai?", preferredStyle: .alert)
-            sheet.addAction(UIAlertAction(title: "Riêng tư", style: .default) { _ in self.runCreate(name, isPrivate: true) })
-            sheet.addAction(UIAlertAction(title: "Công khai", style: .default) { _ in self.runCreate(name, isPrivate: false) })
-            sheet.addAction(UIAlertAction(title: "Huỷ", style: .cancel))
-            self.present(sheet, animated: true)
+        let form = GitHubRepoForms.create(defaultName: suggestion) { [weak self] r, attach in
+            self?.didCreate(r, attach: attach)
         }
+        navigationController?.pushViewController(form, animated: true)
     }
 
-    private func runCreate(_ name: String, isPrivate: Bool) {
-        setBusy(true, "Đang tạo repo…")
+    private func didCreate(_ r: GHRepoDetail, attach: Bool) {
+        navigationController?.popToViewController(self, animated: false)
+        guard attach else { setBusy(false, "Đã tạo \(r.fullName)."); return }
+        GitHubLinks.set(GitHubLink(repo: r.fullName, branch: r.defaultBranch ?? "main"), for: project)
+        link = GitHubLinks.link(for: project)
+        setBusy(false)
+        let ac = UIAlertController(title: "Đã tạo \(r.fullName)", message: "Chọn các file/thư mục để đẩy lên repo mới?", preferredStyle: .alert)
+        ac.addAction(UIAlertAction(title: "Để sau", style: .cancel))
+        ac.addAction(UIAlertAction(title: "Chọn file để push", style: .default) { [weak self] _ in self?.choosePushItems() })
+        present(ac, animated: true)
+    }
+
+    // MARK: Quản lý repo chi tiết (GitHubManage.swift)
+
+    private func openRepoSettings() {
+        guard let l = link else { return }
+        setBusy(true, "Đang tải thiết lập repo…")
         Task { @MainActor in
             do {
-                let r = try await GitHubAPI.shared.createRepo(name: name, isPrivate: isPrivate, description: "Tạo từ Catnip Engine")
+                let r = try await GitHubAPI.shared.repoDetail(l.repo)
+                let branches = (try? await GitHubAPI.shared.listBranches(l.repo)) ?? []
                 self.setBusy(false)
-                GitHubLinks.set(GitHubLink(repo: r.fullName, branch: r.defaultBranch ?? "main"), for: self.project)
-                self.link = GitHubLinks.link(for: self.project)
-                self.rebuild()
-                let ac = UIAlertController(title: "Đã tạo \(r.fullName)", message: "Chọn các file/thư mục để đẩy lên repo mới?", preferredStyle: .alert)
-                ac.addAction(UIAlertAction(title: "Để sau", style: .cancel))
-                ac.addAction(UIAlertAction(title: "Chọn file để push", style: .default) { _ in self.choosePushItems() })
-                self.present(ac, animated: true)
+                let form = GitHubRepoForms.settings(r, branches: branches) { [weak self] nr in
+                    guard let self = self else { return }
+                    if nr.fullName != l.repo {
+                        var nl = l; nl.repo = nr.fullName
+                        GitHubLinks.set(nl, for: self.project)
+                        self.link = nl
+                    }
+                    self.navigationController?.popToViewController(self, animated: true)
+                    self.setBusy(false, "Đã lưu thiết lập \(nr.fullName).")
+                }
+                self.navigationController?.pushViewController(form, animated: true)
             } catch {
                 self.setBusy(false)
                 self.showError(error)
+            }
+        }
+    }
+
+    private func openCommits() {
+        guard let l = link else { return }
+        navigationController?.pushViewController(GitHubCommitsViewController(repo: l.repo, branch: l.branch), animated: true)
+    }
+
+    private func openCollaborators() {
+        guard let l = link else { return }
+        navigationController?.pushViewController(GitHubCollaboratorsViewController(repo: l.repo), animated: true)
+    }
+
+    private func attachFork(_ r: GHRepoDetail) {
+        navigationController?.popToViewController(self, animated: false)
+        attach(repo: r.fullName, branch: r.defaultBranch)
+    }
+
+    private func openForks(mine: Bool) {
+        let me = user?.login ?? ""
+        let mode: GitHubForksViewController.Mode
+        if mine { mode = .mine } else {
+            guard let l = link else { return }
+            mode = .ofRepo(l.repo)
+        }
+        navigationController?.pushViewController(GitHubForksViewController(mode: mode, me: me) { [weak self] r in self?.attachFork(r) }, animated: true)
+    }
+
+    /// Dán link GitHub (hoặc owner/repo) → xem repo → chọn tuỳ chọn fork → fork xong gắn vào dự án.
+    private func forkFromLink() {
+        promptText(title: "Fork repo từ link", message: "Dán link GitHub (ví dụ https://github.com/owner/repo) hoặc owner/repo.",
+                   placeholder: "https://github.com/owner/repo", confirm: "Tiếp") { [weak self] text in
+            guard let self = self else { return }
+            guard let ref = parseGitHubRepoRef(text) else {
+                self.showError(GHError("Không nhận ra link GitHub này. Hãy dán dạng https://github.com/owner/repo."))
+                return
+            }
+            self.setBusy(true, "Đang kiểm tra \(ref)…")
+            Task { @MainActor in
+                do {
+                    let src = try await GitHubAPI.shared.repoDetail(ref)
+                    self.setBusy(false)
+                    let form = GitHubRepoForms.fork(source: src) { [weak self] r, attach in
+                        guard let self = self else { return }
+                        if attach { self.attachFork(r) }
+                        else {
+                            self.navigationController?.popToViewController(self, animated: true)
+                            self.setBusy(false, "Đã fork thành \(r.fullName).")
+                        }
+                    }
+                    self.navigationController?.pushViewController(form, animated: true)
+                } catch {
+                    self.setBusy(false)
+                    self.showError(error)
+                }
             }
         }
     }
