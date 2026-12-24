@@ -952,7 +952,7 @@ final class SettingsViewController: UITableViewController {
             Row(title: "C++ (Clang++)", symbol: "hammer", summary: { ClangToolchain.isInstalled ? "Đã cài" : "Chưa cài" }, open: page(.cpp)),
             Row(title: "C2o (.2o)", symbol: "shippingbox", summary: {
                 let n = TwooLibraries.installed.count
-                return (TwooModule.isInstalled ? "Module" : "Bản nhúng") + (n == 0 ? "" : " · \(n) thư viện")
+                return (TwooModule.backend == nil ? "Chưa có module" : (TwooModule.loadedFromBundle ? "Đi kèm app" : "Đã cài thêm")) + (n == 0 ? "" : " · \(n) thư viện")
             }, open: { nav in TwooModule.presentManager(from: nav?.topViewController) }),
             Row(title: "Định cú pháp (TextMate)", symbol: "chevron.left.forwardslash.chevron.right", summary: {
                 let n = GrammarStore.shared.grammars.count

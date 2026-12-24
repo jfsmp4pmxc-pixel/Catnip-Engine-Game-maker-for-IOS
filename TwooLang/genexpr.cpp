@@ -94,15 +94,35 @@ bool Gen::evalIntrinsic(const Expr& e) {
         as.pop(r1);
         as.pop(EAX);
         emitSyscall();
-    } else if (n == "rt_os") { argc(0); as.movRI(EAX, darwin() ? 1 : 0); }
+    } else if (n == "rt_os") { argc(0); as.movRI(EAX, darwin() ? 1 : tg.os == OS::BARE ? 2 : 0); }
+    else if (n == "rt_inb") {  // đọc một byte từ cổng I/O (chỉ i386 trần)
+        argc(1);
+        eval(*e.a[0]);
+        as.movRR(EDX, EAX);
+        as.alu(A_XOR, EAX, EAX);
+        as.b(0xEC);
+    } else if (n == "rt_outb" || n == "rt_outw") {  // ghi byte / word ra cổng I/O
+        argc(2);
+        eval(*e.a[0]);
+        as.push(EAX);
+        eval(*e.a[1]);
+        as.pop(EDX);
+        if (n == "rt_outw") as.b(0x66);
+        as.b(n == "rt_outb" ? 0xEE : 0xEF);
+    } else if (n == "rt_halt") {  // cli; hlt; jmp $-2
+        argc(0);
+        as.b(0xFA); as.b(0xF4); as.b(0xEB); as.b(0xFD);
+    }
     else if (n == "rt_wordsize") { argc(0); as.movRI(EAX, W); }
     else if (n == "rt_intmax") { argc(0); as.movRI(EAX, intMax()); }
     else if (n == "rt_sysno") {  // 0 read, 1 write, 2 exit, 3 ioctl
         argc(1);
         needLiteral(*e.a[0], "mã syscall");
-        static const int lin32[] = {3, 4, 1, 54}, lin64[] = {0, 1, 60, 16}, mac[] = {3, 4, 1, 54};
+        static const int lin32[] = {3, 4, 1, 54, 5, 6, 10, 19, 33, 168, 78}, lin64[] = {0, 1, 60, 16, 2, 3, 87, 8, 21, 7, 96},
+                         mac[] = {3, 4, 1, 54, 5, 6, 10, 199, 33, 230, 116};
+        // 4 open, 5 close, 6 unlink, 7 lseek, 8 access, 9 poll (ngủ), 10 gettimeofday
         int k = (int)e.a[0]->i;
-        if (k < 0 || k > 3) fail(e.pos, "rt_sysno: mã không hợp lệ");
+        if (k < 0 || k > 10) fail(e.pos, "rt_sysno: mã không hợp lệ");
         if (a64()) as.movRI(EAX, k);  // mã nội bộ, app dịch sang lời gọi thật
         else as.movRI(EAX, tg.os == OS::MAC ? mac[k] : (tg.bits == 64 ? lin64[k] : lin32[k]));
     } else if (n == "rt_const") {  // hằng số termios
@@ -116,9 +136,11 @@ bool Gen::evalIntrinsic(const Expr& e) {
                        mac ? 48 : 23,              // 4: offset c_cc[VMIN]
                        mac ? 49 : 22,              // 5: offset c_cc[VTIME]
                        mac ? 0x300 : 0x500,        // 6: ICRNL | IXON (c_iflag, offset 0)
-                       mac ? 0x40087468 : 0x5413};  // 7: TIOCGWINSZ (lấy kích thước cửa sổ)
+                       mac ? 0x40087468 : 0x5413,  // 7: TIOCGWINSZ (lấy kích thước cửa sổ)
+                       mac ? 0x601 : 0x241,        // 8: O_WRONLY | O_CREAT | O_TRUNC
+                       mac ? 0x209 : 0x441};       // 9: O_WRONLY | O_CREAT | O_APPEND
         int k = (int)e.a[0]->i;
-        if (k < 0 || k > 7) fail(e.pos, "rt_const: mã không hợp lệ");
+        if (k < 0 || k > 9) fail(e.pos, "rt_const: mã không hợp lệ");
         as.movRI(EAX, v[k]);
     } else if (n == "rt_and" || n == "rt_or" || n == "rt_xor" || n == "rt_shl" || n == "rt_shr") {
         argc(2);
@@ -204,7 +226,27 @@ bool Gen::evalIntrinsic(const Expr& e) {
 void Gen::evalCall(const Expr& e) {
     if (cx.raw && evalIntrinsic(e)) return;
     if (!cx.raw && e.s.rfind("rt_", 0) == 0) fail(e.pos, "tên rt_* dành riêng cho runtime");
+    if (cx.cls > 0 && selfCall(e)) return;  // trong phương thức: ten() gọi phương thức của chính đối tượng này
     auto it = fns.find(e.s);
+    if (it == fns.end() || !it->second.defined) {  // hàm dựng sẵn: bộ nhớ thủ công, thời gian (người dùng tự define cùng tên thì dùng bản của họ)
+        static const std::map<std::string, std::pair<std::string, size_t>> mem = {
+            {"alloc", {"rt_u_alloc", 1}}, {"free", {"rt_u_free", 1}}, {"peek", {"rt_u_peek", 2}}, {"poke", {"rt_u_poke", 3}},
+            {"delay_us", {"rt_u_delay_us", 1}}, {"delay_ms", {"rt_u_delay_ms", 1}}, {"delay_s", {"rt_u_delay_s", 1}},
+            {"delay_min", {"rt_u_delay_min", 1}}, {"delay_h", {"rt_u_delay_h", 1}},
+            {"time_us", {"rt_u_time_us", 0}}, {"time_ms", {"rt_u_time_ms", 0}}, {"time_s", {"rt_u_time_s", 0}}};
+        auto mi = mem.find(e.s);
+        if (mi != mem.end()) {
+            if (e.a.size() != mi->second.second)
+                fail(e.pos, "hàm '" + e.s + "' cần " + std::to_string(mi->second.second) + " tham số nhưng được gọi với " + std::to_string(e.a.size()));
+            for (auto& a : e.a) {
+                eval(*a);
+                as.push(EAX);
+            }
+            callRt(mi->second.first, (int)e.a.size());
+            return;
+        }
+    }
+    if ((it == fns.end() || !it->second.defined) && broadcastCall(e)) return;
     if (it == fns.end() || !it->second.defined) fail(e.pos, "hàm '" + e.s + "' chưa được định nghĩa");
     if (it->second.arity != e.a.size())
         fail(e.pos, "hàm '" + e.s + "' cần " + std::to_string(it->second.arity) + " tham số nhưng được gọi với " + std::to_string(e.a.size()));
@@ -239,6 +281,10 @@ void Gen::eval(const Expr& e) {
         case EK::Bool: as.movRI(EAX, cx.raw ? e.i : (e.i ? 4 : 2)); return;
         case EK::Var: loadVar(e); return;
         case EK::Field: {
+            if (!isLegacyObj(*e.a[0])) {
+                evalDynField(e);
+                return;
+            }
             auto f = objField(e, false);
             as.leaData(ECX, f.first);
             as.load(EAX, ECX, 0);
@@ -262,7 +308,7 @@ void Gen::eval(const Expr& e) {
                 if (e.a.size() != 2) fail(e.pos, "rm(giá_trị) hoặc rm(số_thứ_tự)");
                 callRtWith("rt_drive_rm", {&recv, e.a[1].get()});
             } else {
-                fail(e.pos, "drive không có phương thức '" + e.s + "' (chỉ có add và rm)");
+                methodCall(e);
             }
             return;
         }
@@ -308,6 +354,16 @@ void Gen::eval(const Expr& e) {
                 as.bind(done);
                 return;
             }
+            auto isInput = [](const Expr& x) { return x.k == EK::Input && x.a.empty(); };
+            if (isInput(*e.a[0]) || isInput(*e.a[1])) {  // input > 5, input == "x": đọc một dòng, chuỗi dạng số so sánh theo số
+                static const std::map<std::string, std::string> ic = {{"==", "rt_ieq"}, {"!=", "rt_ine"}, {"<", "rt_ilt"},
+                                                                      {">", "rt_igt"},  {"<=", "rt_ile"}, {">=", "rt_ige"}};
+                auto it = ic.find(e.s);
+                if (it != ic.end()) {
+                    callRtWith(it->second, {e.a[0].get(), e.a[1].get()});
+                    return;
+                }
+            }
             static const std::map<std::string, std::string> fn = {{"+", "rt_add"}, {"-", "rt_sub"}, {"*", "rt_mul"}, {"/", "rt_div"},
                                                                   {"%", "rt_mod"}, {"^", "rt_pow"}, {"cat", "rt_cat"}, {"==", "rt_eq"},
                                                                   {"!=", "rt_ne"}, {"<", "rt_lt"},  {">", "rt_gt"},   {"<=", "rt_le"},
@@ -323,7 +379,7 @@ void Gen::eval(const Expr& e) {
             }
             return;
         case EK::Input:
-            if (e.a.empty()) callRt("rt_input_line", 0);
+            if (e.a.empty()) callRt("rt_input_val", 0);
             else callRtWith("rt_input_match", {e.a[0].get()});
             return;
         case EK::Sys: {
@@ -345,11 +401,21 @@ void Gen::eval(const Expr& e) {
                 as.push(EAX);
                 callRt("rt_cur_pos", 1);
             } else if (sp == "cursor.move") callRtWith("rt_cur_move", {e.a[0].get(), e.a[1].get()});
-            else if (sp == "cursor.hide" || sp == "cursor.show") {
+            else if (sp.rfind("file.", 0) == 0) {
+                std::vector<const Expr*> args;
+                for (auto& x : e.a) args.push_back(x.get());
+                callRtWith("rt_f_" + sp.substr(5), args);
+            } else if (sp == "cursor.hide" || sp == "cursor.show") {
                 as.movRI(EAX, sp == "cursor.show" ? 3 : 1);
                 as.push(EAX);
                 callRt("rt_cur_show", 1);
             }
+            return;
+        }
+        case EK::New: {
+            auto c = classes.find(e.s);
+            if (c == classes.end()) fail(e.pos, "class '" + e.s + "' chưa được khai báo");
+            as.call(c->second.ctorLabel);
             return;
         }
         case EK::Chord:

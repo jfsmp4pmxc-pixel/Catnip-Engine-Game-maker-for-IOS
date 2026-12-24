@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <string>
 #include <sys/ioctl.h>
+#include <sys/time.h>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <vector>
@@ -53,7 +54,8 @@ bool ensureJIT(std::string &why) {
     return false;
 }
 
-// Mã gọi từ chương trình 2oLang: 0 đọc, 1 ghi, 2 thoát, 3 ioctl, 100 pow. Trả -errno khi lỗi (như syscall Linux).
+// Mã gọi từ chương trình 2oLang: 0 đọc, 1 ghi, 2 thoát, 3 ioctl, 4 open, 5 close, 6 unlink, 7 lseek, 8 access,
+// 9 ngủ (c = mili giây), 10 gettimeofday, 100 pow. Trả -errno khi lỗi (như syscall Linux).
 extern "C" int64_t twoo_host_sys(int64_t no, int64_t a, int64_t b, int64_t c) {
     if (g_stop && no != 2) { g_exitCode = 130; longjmp(g_exitJmp, 1); }
     switch (no) {
@@ -85,6 +87,44 @@ extern "C" int64_t twoo_host_sys(int64_t no, int64_t a, int64_t b, int64_t c) {
             }
             int r = ioctl((int)a, req, (void *)c);
             return r < 0 ? -errno : r;
+        }
+        case 4: {
+            int r = open((const char *)a, (int)b, (int)c);
+            return r < 0 ? -errno : r;
+        }
+        case 5: {
+            int r = close((int)a);
+            return r < 0 ? -errno : r;
+        }
+        case 6: {
+            int r = unlink((const char *)a);
+            return r < 0 ? -errno : r;
+        }
+        case 7: {
+            off_t r = lseek((int)a, (off_t)b, (int)c);
+            return r < 0 ? -errno : (int64_t)r;
+        }
+        case 8: {
+            int r = access((const char *)a, (int)b);
+            return r < 0 ? -errno : r;
+        }
+        case 9: {  // ngủ c mili giây, thức dậy từng 50 ms để kịp dừng
+            int64_t left = c;
+            while (left > 0 && !g_stop) {
+                int64_t step = left > 50 ? 50 : left;
+                usleep((useconds_t)(step * 1000));
+                left -= step;
+            }
+            if (g_stop) { g_exitCode = 130; longjmp(g_exitJmp, 1); }
+            return 0;
+        }
+        case 10: {
+            struct timeval tv;
+            gettimeofday(&tv, nullptr);
+            int64_t *o = (int64_t *)a;
+            o[0] = tv.tv_sec;
+            *(int32_t *)(o + 1) = (int32_t)tv.tv_usec;  // Darwin: suseconds_t 32 bit
+            return 0;
         }
         case 100: {
             double x, y;

@@ -18,8 +18,8 @@ with_python = env("WITH_PYTHON") == "true"
 
 sources = ["main.swift", "Models.swift", "Storage.swift", "UI.swift", "Editor.swift", "EditorSidebar.swift",
            "GameRun.swift", "Fonts.swift", "Themes.swift", "MarkdownPreview.swift", "Docs.swift", "Shell.swift", "SpellCheck.swift", "EditorSync.swift", "GitHub.swift", "GitHubUI.swift", "TextMate.swift", "SwiftUIParser.swift", "SwiftUIInterp.swift", "UIPreview.swift", "MoreLanguages.swift", "MediaViewer.swift", "ThemeEditor.swift", "ClangToolchain.swift", "CppConsole.swift", "GitHubReleases.swift", "GitHubManage.swift", "Loc.swift", "LocEN1.swift", "LocEN2.swift", "LocEN3.swift", "LocEN4.swift", "LocEN5.swift", "LocEN6.swift", "CppControls.swift", "PythonEngine.swift", "TwooEngine.swift", "TwooModule.swift", "CodeSuggest.swift", "EngineModel.swift", "EngineCanvas.swift", "EngineDock.swift", "EngineViewController.swift", "EngineCursor.swift", "NativeRunEngine.swift", "TwooBridge.h"]
-# TwooLang (trình biên dịch .2o nhúng, C++17 thuần): luôn build. .hpp/.inc chỉ để include; không biên dịch riêng.
-sources += [{"path": "TwooLang", "excludes": ["**/*.hpp", "**/*.inc", "**/*.2o", "LICENSE", "Lib/**"]}]
+# TwooLang (trình biên dịch .2o) KHÔNG biên dịch vào app nữa: tools/build_twoo_module.sh dựng libcatnip2o.dylib riêng,
+# workflow chép vào Catnip.app/Modules/ (TwooModule.swift nạp bằng dlopen). Thư mục TwooLang không nằm trong target.
 resources = ["Resources"]
 ldflags = ["$(inherited)"]
 header_paths = ["$(inherited)"]

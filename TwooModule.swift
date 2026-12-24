@@ -1,6 +1,7 @@
 // TwooModule.swift — module trình biên dịch 2oLang rời (giống cách Clang++): tải libcatnip2o.dylib từ GitHub Release
 // "twoo-module" (workflow "Build 2oLang module"), cất ở Application Support/Catnip/TwooModule, nạp bằng dlopen.
-// Có module hợp lệ thì dùng nó; không thì dùng trình biên dịch nhúng sẵn trong app. Chưa build/kiểm chứng.
+// Trình biên dịch KHÔNG còn nằm trong app: nó là libcatnip2o.dylib riêng. Ưu tiên module người dùng đã cài/tải
+// (Application Support), không có thì dùng module đi kèm app (Catnip.app/Modules). Cả hai đều thiếu → C2o báo chưa có module.
 
 import UIKit
 import Darwin
@@ -35,34 +36,37 @@ enum TwooModule {
     private static var loaded: Backend?
     /// Lý do không nạp được module (để báo người dùng); nil nếu đang dùng được hoặc chưa cài.
     private(set) static var loadError: String?
+    private(set) static var loadedFromBundle = false
 
-    static var builtIn: Backend {
-        Backend(compile: twoo_compile, run: twoo_run_image, setTerminal: twoo_set_terminal,
-                version: String(cString: twoo_module_version()), isModule: false, stop: { twoo_request_stop() })
-    }
+    /// Module đi kèm app (workflow build chép vào Catnip.app/Modules/).
+    static var bundledURL: URL { Bundle.main.bundleURL.appendingPathComponent("Modules/libcatnip2o.dylib") }
+    static var hasBundled: Bool { FileManager.default.fileExists(atPath: bundledURL.path) }
 
-    /// Module nếu có và nạp được, không thì bản nhúng.
-    static var backend: Backend {
-        if let b = loaded { return b }
-        loadError = nil
-        guard isInstalled else { return builtIn }
-        guard let h = dlopen(libraryURL.path, RTLD_NOW | RTLD_LOCAL) else {
+    private static func open(_ url: URL) -> Backend? {
+        guard let h = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
             loadError = dlerror().map { String(cString: $0) } ?? "không rõ"
-            return builtIn
+            return nil
         }
         guard let c = dlsym(h, "twoo_compile"), let r = dlsym(h, "twoo_run_image"),
               let t = dlsym(h, "twoo_set_terminal"), let v = dlsym(h, "twoo_module_version") else {
             dlclose(h)
             loadError = "module thiếu hàm (twoo_compile / twoo_run_image / twoo_set_terminal / twoo_module_version)"
-            return builtIn
+            return nil
         }
         handle = h
         let ver = unsafeBitCast(v, to: VersionFn.self)().map { String(cString: $0) } ?? "?"
-        let b = Backend(compile: unsafeBitCast(c, to: CompileFn.self), run: unsafeBitCast(r, to: RunFn.self),
-                        setTerminal: unsafeBitCast(t, to: TermFn.self), version: ver, isModule: true,
-                        stop: dlsym(h, "twoo_request_stop").map { unsafeBitCast($0, to: (@convention(c) () -> Void).self) })
-        loaded = b
-        return b
+        return Backend(compile: unsafeBitCast(c, to: CompileFn.self), run: unsafeBitCast(r, to: RunFn.self),
+                       setTerminal: unsafeBitCast(t, to: TermFn.self), version: ver, isModule: true,
+                       stop: dlsym(h, "twoo_request_stop").map { unsafeBitCast($0, to: (@convention(c) () -> Void).self) })
+    }
+
+    /// Module đã cài (Application Support) nếu nạp được, không thì module đi kèm app; nil nếu không có cái nào dùng được.
+    static var backend: Backend? {
+        if let b = loaded { return b }
+        loadError = nil
+        if isInstalled, let b = open(libraryURL) { loaded = b; loadedFromBundle = false; return b }
+        if hasBundled, let b = open(bundledURL) { loaded = b; loadedFromBundle = true; return b }
+        return nil
     }
 
     static func unload() {
@@ -76,10 +80,9 @@ enum TwooModule {
     }
 
     static var statusText: String {
-        let b = backend
-        if b.isModule { return "Module \(b.version)" }
-        if let e = loadError { return "Dùng bản nhúng (module lỗi: \(e))" }
-        return "Bản nhúng"
+        if let b = backend { return "Module \(b.version)" + (loadedFromBundle ? " (đi kèm app)" : " (đã cài thêm)") }
+        if let e = loadError { return "Chưa có module dùng được (\(e))" }
+        return "Chưa có module"
     }
 
     // MARK: Tải / cập nhật
@@ -111,9 +114,8 @@ enum TwooModule {
                 unload()
                 try? fm.removeItem(at: libraryURL)
                 try fm.moveItem(at: tmp, to: libraryURL)
-                let b = backend
-                if b.isModule { done(.success("Đã cập nhật module \(b.version).")) }
-                else { done(.failure(ToolchainError("Đã tải nhưng không nạp được: \(loadError ?? "không rõ").\nDylib tải về cần chữ ký hợp lệ: tiêm libcatnip2o.dylib bằng TrollFools nếu cần. Đang dùng bản nhúng."))) }
+                if let b = backend, !loadedFromBundle { done(.success("Đã cập nhật module \(b.version).")) }
+                else { done(.failure(ToolchainError("Đã tải nhưng không nạp được: \(loadError ?? "không rõ").\nDylib tải về cần chữ ký hợp lệ: tiêm libcatnip2o.dylib bằng TrollFools nếu cần. Đang dùng module đi kèm app (nếu có)."))) }
             } catch { done(.failure(error)) }
         }.resume()
     }
@@ -125,7 +127,7 @@ enum TwooModule {
         guard let vc = vc else { return }
         let have = TwooLibraries.installed
         let msg = "Trình biên dịch: \(statusText).\n"
-            + "Thư viện nhúng sẵn: CioStyle. " + (have.isEmpty ? "Chưa tải thư viện nào." : "Đã tải: " + have.joined(separator: ", ") + ".")
+            + "Thư viện đi kèm module: CioStyle. " + (have.isEmpty ? "Chưa tải thư viện nào." : "Đã tải: " + have.joined(separator: ", ") + ".")
         let sheet = UIAlertController(title: "C2o (.2o)", message: msg, preferredStyle: .actionSheet)
         func busy(_ title: String, _ work: @escaping (@escaping (Result<String, Error>) -> Void) -> Void) {
             let wait = UIAlertController(title: title, message: nil, preferredStyle: .alert)
@@ -149,7 +151,7 @@ enum TwooModule {
             busy("Đang tải thư viện…") { TwooLibraries.update(completion: $0) }
         })
         if isInstalled {
-            sheet.addAction(UIAlertAction(title: "Gỡ module (dùng bản nhúng)", style: .destructive) { _ in uninstall() })
+            sheet.addAction(UIAlertAction(title: "Gỡ module đã cài (dùng bản đi kèm app)", style: .destructive) { _ in uninstall() })
         }
         sheet.addAction(UIAlertAction(title: "Đóng", style: .cancel))
         sheet.popoverPresentationController?.sourceView = vc.view

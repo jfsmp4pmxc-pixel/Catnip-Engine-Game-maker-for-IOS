@@ -172,6 +172,7 @@ define rt_tostr(v) {
         if (v == 4) { return rt_cs("true") }
         return rt_cs("false")
     }
+    if (t == 6) { return rt_cs("<object>") }
     w = rt_wordsize()
     n = rt_load(v + w)
     items = rt_load(v + 3 * w)
@@ -638,6 +639,523 @@ define rt_cur_show(f) {
     if (rt_isatty() == 1) {
         if (f == 3) { rt_write(1, "\x1b[?25h", 6) }
         else { rt_write(1, "\x1b[?25l", 6) }
+    }
+    return 0
+}
+// ===== input: dòng chỉ gồm chữ số (có thể có dấu '-') trả về số int; còn lại trả về chuỗi =====
+define rt_input_val() {
+    s = rt_input_line()
+    if (s == 0) { return 0 }
+    n = rt_slen(s)
+    d = rt_sdata(s)
+    i = 0
+    neg = 0
+    if (n > 0) {
+        if (rt_load8(d) == 45) {
+            neg = 1
+            i = 1
+        }
+    }
+    lim = 9
+    if (rt_wordsize() == 8) { lim = 18 }
+    ok = 1
+    if (n - i < 1) { ok = 0 }
+    if (n - i > lim) { ok = 0 }
+    v = 0
+    j = i
+    while (ok == 1 and j < n) {
+        c = rt_load8(d + j)
+        if (c < 48) { ok = 0 }
+        else {
+            if (c > 57) { ok = 0 }
+            else { v = v * 10 + c - 48 }
+        }
+        j = j + 1
+    }
+    if (ok == 0) { return s }
+    if (neg == 1) { v = 0 - v }
+    return rt_mkint(v)
+}
+
+// ===== bộ nhớ thủ công: alloc / free / peek / poke =====
+// Khối: [kích thước][nhãn] + dữ liệu. Ô 40 = địa chỉ khối đầu tiên, ô 41 = đầu danh sách khối trống.
+// Con trỏ trả về là số int (địa chỉ). Bộ nhớ tự động của string / drive không bị ảnh hưởng.
+define rt_malloc(n) {
+    w = rt_wordsize()
+    n = (n + 15) / 16 * 16
+    if (n == 0) { n = 16 }
+    prev = 0
+    p = rt_load(rt_cell(41))
+    while (p != 0) {
+        if (rt_load(p - 2 * w) >= n) {
+            nxt = rt_load(p)
+            if (prev == 0) { rt_store(rt_cell(41), nxt) }
+            else { rt_store(prev, nxt) }
+            sz = rt_load(p - 2 * w)
+            rt_store(p - w, 123456789)
+            i = 0
+            while (i < sz) {
+                rt_store(p + i, 0)
+                i = i + w
+            }
+            return p
+        }
+        prev = p
+        p = rt_load(p)
+    }
+    b = rt_alloc(n + 2 * w)
+    rt_store(b, n)
+    rt_store(b + w, 123456789)
+    if (rt_load(rt_cell(40)) == 0) { rt_store(rt_cell(40), b) }
+    return b + 2 * w
+}
+
+define rt_blk(p) {
+    w = rt_wordsize()
+    s = rt_load(rt_cell(40))
+    if (s == 0) { return 0 }
+    if (p < s + 2 * w) { return 0 }
+    if (p >= rt_load(rt_cell(0))) { return 0 }
+    if (rt_and(p, 7) != 0) { return 0 }
+    if (rt_load(p - w) != 123456789) { return 0 }
+    return 1
+}
+
+define rt_u_alloc(n) {
+    if (rt_type(n) != 1) { rt_die("lỗi: alloc(n) cần n là số nguyên") }
+    k = (n - 1) / 2
+    if (k < 0) { rt_die("lỗi: alloc(n) cần n >= 0") }
+    return rt_malloc(k) * 2 + 1
+}
+
+define rt_u_free(p) {
+    if (rt_type(p) != 1) { rt_die("lỗi: free(p) cần con trỏ do alloc trả về") }
+    a = (p - 1) / 2
+    if (rt_blk(a) == 0) { rt_die("lỗi: free: con trỏ không hợp lệ hoặc đã được free") }
+    rt_store(a - rt_wordsize(), 987654321)
+    rt_store(a, rt_load(rt_cell(41)))
+    rt_store(rt_cell(41), a)
+    return 0
+}
+
+define rt_u_peek(p, i) {
+    if (rt_type(p) != 1) { rt_die("lỗi: peek(p, i) cần con trỏ do alloc trả về") }
+    if (rt_type(i) != 1) { rt_die("lỗi: peek(p, i) cần i là số nguyên") }
+    a = (p - 1) / 2
+    if (rt_blk(a) == 0) { rt_die("lỗi: peek: con trỏ không hợp lệ hoặc đã được free") }
+    k = (i - 1) / 2
+    if (k < 0) { rt_die("lỗi: peek: chỉ số nằm ngoài khối nhớ") }
+    if (k >= rt_load(a - 2 * rt_wordsize())) { rt_die("lỗi: peek: chỉ số nằm ngoài khối nhớ") }
+    return rt_load8(a + k) * 2 + 1
+}
+
+define rt_u_poke(p, i, v) {
+    if (rt_type(p) != 1) { rt_die("lỗi: poke(p, i, v) cần con trỏ do alloc trả về") }
+    if (rt_type(i) != 1) { rt_die("lỗi: poke(p, i, v) cần i là số nguyên") }
+    if (rt_type(v) != 1) { rt_die("lỗi: poke(p, i, v) cần v là số nguyên (một byte)") }
+    a = (p - 1) / 2
+    if (rt_blk(a) == 0) { rt_die("lỗi: poke: con trỏ không hợp lệ hoặc đã được free") }
+    k = (i - 1) / 2
+    if (k < 0) { rt_die("lỗi: poke: chỉ số nằm ngoài khối nhớ") }
+    if (k >= rt_load(a - 2 * rt_wordsize())) { rt_die("lỗi: poke: chỉ số nằm ngoài khối nhớ") }
+    rt_store8(a + k, rt_and((v - 1) / 2, 255))
+    return v
+}
+
+// ===== file: system.file.* =====
+define rt_fpath(path) {
+    if (rt_type(path) != 3) { rt_die("lỗi: system.file: đường dẫn phải là chuỗi") }
+    return rt_sdata(path)
+}
+
+define rt_f_read(path) {
+    pp = rt_fpath(path)
+    fd = rt_sys(rt_sysno(4), pp, 0, 0)
+    if (fd < 0) { return 0 }
+    sz = rt_sys(rt_sysno(7), fd, 0, 2)
+    if (sz < 0) {
+        rt_sys(rt_sysno(5), fd, 0, 0)
+        return 0
+    }
+    if (sz > 100000000) {
+        rt_sys(rt_sysno(5), fd, 0, 0)
+        return 0
+    }
+    rt_sys(rt_sysno(7), fd, 0, 0)
+    s = rt_strnew(sz)
+    d = rt_sdata(s)
+    n = 0
+    while (n < sz) {
+        r = rt_sys(rt_sysno(0), fd, d + n, sz - n)
+        if (r <= 0) {
+            rt_store(s + rt_wordsize(), n)
+            rt_store8(d + n, 0)
+            sz = n
+        } else { n = n + r }
+    }
+    rt_sys(rt_sysno(5), fd, 0, 0)
+    return s
+}
+
+define rt_f_put(path, v, app) {
+    pp = rt_fpath(path)
+    s = rt_tostr(v)
+    fl = rt_const(8)
+    if (app == 1) { fl = rt_const(9) }
+    fd = rt_sys(rt_sysno(4), pp, fl, 420)
+    if (fd < 0) { return 2 }
+    r = rt_write(fd, rt_sdata(s), rt_slen(s))
+    rt_sys(rt_sysno(5), fd, 0, 0)
+    if (r != 0) { return 2 }
+    return 4
+}
+define rt_f_write(path, v) { return rt_f_put(path, v, 0) }
+define rt_f_append(path, v) { return rt_f_put(path, v, 1) }
+
+define rt_f_exists(path) {
+    return rt_bool(rt_sys(rt_sysno(8), rt_fpath(path), 0, 0) == 0)
+}
+
+define rt_f_delete(path) {
+    return rt_bool(rt_sys(rt_sysno(6), rt_fpath(path), 0, 0) == 0)
+}
+
+define rt_f_size(path) {
+    fd = rt_sys(rt_sysno(4), rt_fpath(path), 0, 0)
+    if (fd < 0) { return 0 }
+    sz = rt_sys(rt_sysno(7), fd, 0, 2)
+    rt_sys(rt_sysno(5), fd, 0, 0)
+    if (sz < 0) { return 0 }
+    return rt_mkint(sz)
+}
+// ===== i386 trần (Multiboot): "syscall" là hàm này; chữ ra VGA 80x25 + cổng serial COM1, phím từ PS/2 + COM1 =====
+// Ô: 50 hàng, 51 cột, 52 đã khởi tạo, 53 shift, 54 caps, 55 tiền tố 0xE0, 56 bộ đệm dòng, 57 độ dài dòng, 58 vị trí đọc
+define rt_bare_ser_ok() {
+    return rt_inb(1021) != 255
+}
+
+define rt_bare_ser_put(c) {
+    if (rt_bare_ser_ok() == 0) { return 0 }
+    i = 0
+    while (i < 100000 and rt_and(rt_inb(1021), 32) == 0) { i = i + 1 }
+    rt_outb(1016, c)
+    return 0
+}
+
+define rt_bare_vga_cursor() {
+    pos = rt_load(rt_cell(50)) * 80 + rt_load(rt_cell(51))
+    rt_outb(980, 14)
+    rt_outb(981, pos / 256)
+    rt_outb(980, 15)
+    rt_outb(981, rt_and(pos, 255))
+    return 0
+}
+
+define rt_bare_vga_scroll() {
+    i = 0
+    while (i < 960) {
+        rt_store32(753664 + i * 4, rt_load32(753824 + i * 4))
+        i = i + 1
+    }
+    i = 0
+    while (i < 40) {
+        rt_store32(757504 + i * 4, 119539488)
+        i = i + 1
+    }
+    return 0
+}
+
+define rt_bare_vga_put(c) {
+    row = rt_load(rt_cell(50))
+    col = rt_load(rt_cell(51))
+    if (c == 10) {
+        col = 0
+        row = row + 1
+    } else {
+        if (c == 13) { col = 0 }
+        else {
+            if (c == 8) {
+                if (col > 0) { col = col - 1 }
+            } else {
+                if (c == 9) { col = rt_and(col + 8, 248) }
+                else {
+                    if (c >= 32 and c < 127) {
+                        a = 753664 + (row * 80 + col) * 2
+                        rt_store8(a, c)
+                        rt_store8(a + 1, 7)
+                        col = col + 1
+                    }
+                }
+            }
+        }
+    }
+    if (col >= 80) {
+        col = 0
+        row = row + 1
+    }
+    if (row >= 25) {
+        rt_bare_vga_scroll()
+        row = 24
+    }
+    rt_store(rt_cell(50), row)
+    rt_store(rt_cell(51), col)
+    rt_bare_vga_cursor()
+    return 0
+}
+
+define rt_bare_init() {
+    if (rt_load(rt_cell(52)) == 1) { return 0 }
+    rt_store(rt_cell(52), 1)
+    if (rt_bare_ser_ok() == 1) {
+        rt_outb(1017, 0)
+        rt_outb(1019, 128)
+        rt_outb(1016, 1)
+        rt_outb(1017, 0)
+        rt_outb(1019, 3)
+        rt_outb(1018, 199)
+        rt_outb(1020, 11)
+    }
+    i = 0
+    while (i < 1000) {
+        rt_store32(753664 + i * 4, 119539488)
+        i = i + 1
+    }
+    return 0
+}
+
+define rt_bare_putc(c) {
+    rt_bare_init()
+    if (c == 10) { rt_bare_ser_put(13) }
+    rt_bare_ser_put(c)
+    rt_bare_vga_put(c)
+    return 0
+}
+
+define rt_bare_write(p, n) {
+    i = 0
+    while (i < n) {
+        rt_bare_putc(rt_load8(p + i))
+        i = i + 1
+    }
+    return n
+}
+
+// một ký tự từ bàn phím PS/2 (bảng quét US, set 1) hoặc COM1; chờ (bận) tới khi có
+define rt_bare_getc() {
+    rt_bare_init()
+    while (true) {
+        if (rt_bare_ser_ok() == 1) {
+            if (rt_and(rt_inb(1021), 1) == 1) {
+                c = rt_inb(1016)
+                if (c == 13) { return 10 }
+                if (c == 127) { return 8 }
+                return c
+            }
+        }
+        if (rt_and(rt_inb(100), 1) == 1) {
+            sc = rt_inb(96)
+            if (sc == 224) { rt_store(rt_cell(55), 1) }
+            else {
+                ext = rt_load(rt_cell(55))
+                rt_store(rt_cell(55), 0)
+                if (ext == 0) {
+                    if (sc == 42 or sc == 54) { rt_store(rt_cell(53), 1) }
+                    else {
+                        if (sc == 170 or sc == 182) { rt_store(rt_cell(53), 0) }
+                        else {
+                            if (sc == 58) { rt_store(rt_cell(54), 1 - rt_load(rt_cell(54))) }
+                            else {
+                                if (sc < 58) {
+                                    sh = rt_load(rt_cell(53))
+                                    base = rt_load8("\x01\x1b\x31\x32\x33\x34\x35\x36\x37\x38\x39\x30\x2d\x3d\x08\x09\x71\x77\x65\x72\x74\x79\x75\x69\x6f\x70\x5b\x5d\x0a\x01\x61\x73\x64\x66\x67\x68\x6a\x6b\x6c\x3b\x27\x60\x01\x5c\x7a\x78\x63\x76\x62\x6e\x6d\x2c\x2e\x2f\x01\x2a\x01\x20" + sc)
+                                    ch = base
+                                    if (base >= 97 and base <= 122) {
+                                        up = sh
+                                        if (rt_load(rt_cell(54)) == 1) { up = 1 - up }
+                                        if (up == 1) { ch = base - 32 }
+                                    } else {
+                                        if (sh == 1) { ch = rt_load8("\x01\x1b\x21\x40\x23\x24\x25\x5e\x26\x2a\x28\x29\x5f\x2b\x08\x09\x51\x57\x45\x52\x54\x59\x55\x49\x4f\x50\x7b\x7d\x0a\x01\x41\x53\x44\x46\x47\x48\x4a\x4b\x4c\x22\x3a\x7e\x01\x7c\x5a\x58\x43\x56\x42\x4e\x4d\x3c\x3e\x3f\x01\x2a\x01\x20" + sc) }
+                                    }
+                                    if (ch != 1) { return ch }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return 0
+}
+
+// đọc một dòng (có echo và sửa bằng backspace) vào bộ đệm dòng
+define rt_bare_getline() {
+    buf = rt_load(rt_cell(56))
+    if (buf == 0) {
+        buf = rt_alloc(512)
+        rt_store(rt_cell(56), buf)
+    }
+    n = 0
+    going = 1
+    while (going == 1) {
+        c = rt_bare_getc()
+        if (c == 10) {
+            rt_bare_putc(10)
+            rt_store8(buf + n, 10)
+            n = n + 1
+            going = 0
+        } else {
+            if (c == 8) {
+                if (n > 0) {
+                    n = n - 1
+                    rt_bare_putc(8)
+                    rt_bare_putc(32)
+                    rt_bare_putc(8)
+                }
+            } else {
+                if (c >= 32 and c != 127 and n < 500) {
+                    rt_store8(buf + n, c)
+                    n = n + 1
+                    rt_bare_putc(c)
+                }
+            }
+        }
+    }
+    rt_store(rt_cell(57), n)
+    rt_store(rt_cell(58), 0)
+    return 0
+}
+
+define rt_bare_read(p, n) {
+    if (rt_load(rt_cell(58)) >= rt_load(rt_cell(57))) { rt_bare_getline() }
+    pos = rt_load(rt_cell(58))
+    k = rt_load(rt_cell(57)) - pos
+    if (k > n) { k = n }
+    rt_memcpy(p, rt_load(rt_cell(56)) + pos, k)
+    rt_store(rt_cell(58), pos + k)
+    return k
+}
+
+define rt_bare_exit(code) {
+    txt = "\n[2oLang] chuong trinh da ket thuc, CPU dung.\n"
+    rt_bare_write(txt, rt_cstrlen(txt))
+    rt_outb(244, code)
+    rt_halt()
+    return 0
+}
+
+define rt_bare_sys(no, a, b, c) {
+    if (no == 4) {
+        if (a == 1 or a == 2) { return rt_bare_write(b, c) }
+        return 0 - 9
+    }
+    if (no == 3) {
+        if (a == 0) { return rt_bare_read(b, c) }
+        return 0 - 9
+    }
+    if (no == 1) { rt_bare_exit(a) }
+    if (no == 168) {
+        rt_bare_delay(c)
+        return 0
+    }
+    return 0 - 38
+}
+// ===== thời gian: delay_us/ms/s/min/h(n) và time_us/ms/s() =====
+define rt_sleep_ms(ms) {
+    while (ms > 0) {
+        c = ms
+        if (c > 1000000) { c = 1000000 }
+        rt_sys(rt_sysno(9), 0, 0, c)
+        ms = ms - c
+    }
+    return 0
+}
+
+// ngủ v * mul / dv mili giây (v là số int hoặc float, làm tròn lên tới 1 ms)
+define rt_delay(v, mul, dv) {
+    t = rt_type(v)
+    if (t != 1 and t != 2) { rt_die("lỗi: delay_*() cần một số") }
+    if (t == 1) {
+        n = (v - 1) / 2
+        if (n <= 0) { return 0 }
+        if (n > 1000000000) { rt_die("lỗi: delay_*(): thời gian chờ quá lớn") }
+        if (n > 1000000000 / mul) { rt_die("lỗi: delay_*(): thời gian chờ quá lớn") }
+        ms = n * mul / dv
+        if (ms * dv < n * mul) { ms = ms + 1 }
+        rt_sleep_ms(ms)
+        return 0
+    }
+    rt_tonum(v, rt_cell(19))
+    rt_i2f(rt_cell(20), mul)
+    rt_fop(2, rt_cell(19), rt_cell(19), rt_cell(20))
+    rt_i2f(rt_cell(20), dv)
+    rt_fop(3, rt_cell(19), rt_cell(19), rt_cell(20))
+    rt_i2f(rt_cell(20), 0)
+    r = rt_fcmp(rt_cell(19), rt_cell(20))
+    if (r == 1) { return 0 }
+    if (r == 0) { return 0 }
+    rt_i2f(rt_cell(20), 1000000000)
+    r = rt_fcmp(rt_cell(19), rt_cell(20))
+    if (r == 2) { rt_die("lỗi: delay_*(): thời gian chờ quá lớn") }
+    if (r == 3) { rt_die("lỗi: delay_*(): giá trị không hợp lệ") }
+    rt_i2f(rt_cell(20), 999)
+    rt_i2f(rt_cell(21), 1000)
+    rt_fop(3, rt_cell(20), rt_cell(20), rt_cell(21))
+    rt_fop(0, rt_cell(19), rt_cell(19), rt_cell(20))
+    rt_sleep_ms(rt_f2i(rt_cell(19)))
+    return 0
+}
+define rt_u_delay_us(v) { return rt_delay(v, 1, 1000) }
+define rt_u_delay_ms(v) { return rt_delay(v, 1, 1) }
+define rt_u_delay_s(v) { return rt_delay(v, 1000, 1) }
+define rt_u_delay_min(v) { return rt_delay(v, 60000, 1) }
+define rt_u_delay_h(v) { return rt_delay(v, 3600000, 1) }
+
+// thời gian hiện tại tính từ 1970-01-01: which 0 = micro giây, 1 = mili giây, 2 = giây; nil nếu không có đồng hồ
+define rt_gettime(which) {
+    tv = rt_cell(30)
+    w = rt_wordsize()
+    rt_store(tv, 0)
+    rt_store(tv + 8, 0)
+    r = rt_sys(rt_sysno(10), tv, 0, 0)
+    if (r < 0) { return 0 }
+    sec = rt_load(tv)
+    us = rt_load(tv + w)
+    if (rt_os() == 1) { us = rt_load32(tv + 8) }
+    if (w == 8) {
+        if (which == 0) { return rt_mkint(sec * 1000000 + us) }
+        if (which == 1) { return rt_mkint(sec * 1000 + us / 1000) }
+        return rt_mkint(sec)
+    }
+    if (which == 2) { return rt_mkint(sec) }
+    rt_i2f(rt_cell(19), sec)
+    k = 1000
+    if (which == 0) { k = 1000000 }
+    rt_i2f(rt_cell(20), k)
+    rt_fop(2, rt_cell(19), rt_cell(19), rt_cell(20))
+    u = us
+    if (which == 1) { u = us / 1000 }
+    rt_i2f(rt_cell(20), u)
+    rt_fop(0, rt_cell(19), rt_cell(19), rt_cell(20))
+    return rt_mkf(rt_cell(19))
+}
+define rt_u_time_us() { return rt_gettime(0) }
+define rt_u_time_ms() { return rt_gettime(1) }
+define rt_u_time_s() { return rt_gettime(2) }
+
+// i386 trần: chờ bằng bộ đếm PIT kênh 0 (1,193182 MHz)
+define rt_bare_delay(ms) {
+    target = ms * 1193
+    el = 0
+    rt_outb(67, 0)
+    prev = rt_inb(64) + rt_inb(64) * 256
+    while (el < target) {
+        rt_outb(67, 0)
+        cur = rt_inb(64) + rt_inb(64) * 256
+        d = prev - cur
+        if (d < 0) { d = d + 65536 }
+        el = el + d
+        prev = cur
     }
     return 0
 }

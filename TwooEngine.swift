@@ -113,7 +113,7 @@ final class TwooEngine {
     func stop() {
         guard running else { return }
         closeInput()
-        TwooModule.backend.stop?()
+        TwooModule.backend?.stop?()
     }
 
     func sendInput(_ s: String) {
@@ -128,8 +128,13 @@ final class TwooEngine {
         if stdinWrite >= 0 { close(stdinWrite); stdinWrite = -1 }
     }
 
-    /// File chạy: main.2o nếu có, không thì file .2o đầu tiên ở gốc dự án.
+    /// File .2o do người dùng chọn khi dự án không có main.2o (Editor đặt trước khi mở terminal).
+    var chosenEntry: URL?
+
+    /// File chạy: main.2o nếu có, không thì file người dùng chọn, không thì file .2o đầu tiên ở gốc dự án.
     static func entryFile(in project: URL) -> URL? {
+        if let c = shared.chosenEntry, FileManager.default.fileExists(atPath: c.path),
+           !FileManager.default.fileExists(atPath: project.appendingPathComponent("main.2o").path) { return c }
         let main = project.appendingPathComponent("main.2o")
         if FileManager.default.fileExists(atPath: main.path) { return main }
         let items = (try? FileManager.default.contentsOfDirectory(at: project, includingPropertiesForKeys: nil)) ?? []
@@ -139,7 +144,7 @@ final class TwooEngine {
     func run(project: URL, onOutput: @escaping (String) -> Void, onFinish: @escaping (Result<Int32, Error>) -> Void) {
         guard !running else { onFinish(.failure(ToolchainError("Một chương trình C2o đang chạy."))); return }
         guard let entry = Self.entryFile(in: project) else {
-            onFinish(.failure(ToolchainError("Dự án chưa có file .2o (cần main.2o)."))); return
+            onFinish(.failure(ToolchainError("Dự án chưa có file .2o để chạy."))); return
         }
         var inPipe: [Int32] = [0, 0], outPipe: [Int32] = [0, 0]
         guard pipe(&inPipe) == 0, pipe(&outPipe) == 0 else { onFinish(.failure(ToolchainError("Không tạo được pipe."))); return }
@@ -163,7 +168,15 @@ final class TwooEngine {
         let t = Thread { [self] in
             try? FileManager.default.createDirectory(at: TwooLibraries.directory, withIntermediateDirectories: true)
             let image = NSTemporaryDirectory() + "catnip-twoo-\(getpid()).bin"
-            let be = TwooModule.backend
+            guard let be = TwooModule.backend else {
+                dup2(saved.0, 0); dup2(saved.1, 1); dup2(saved.2, 2)
+                close(saved.0); close(saved.1); close(saved.2)
+                close(outPipe[1]); close(inPipe[0]); closeInput()
+                running = false
+                let why = TwooModule.statusText
+                DispatchQueue.main.async { onFinish(.failure(ToolchainError("C2o chưa có module trình biên dịch. \(why). Vào Cài đặt → C2o → \"Cập nhật trình biên dịch (module)\""))) }
+                return
+            }
             be.setTerminal(1, r, c)
             var code: Int32 = be.compile(entry.path, image, TwooLibraries.directory.path)
             var failedToRun = false

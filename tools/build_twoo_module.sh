@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build module trình biên dịch 2oLang cho iOS arm64 (libcatnip2o.dylib) từ TwooLang/*.cpp + TwooLang/TwooBridge.cpp.
 #   OUT=<thư mục> (mặc định ./twoo-pack)   VERSION=<chuỗi phiên bản ghi vào module>
-# Xuất: twoo_compile, twoo_run_image, twoo_set_terminal, twoo_module_version. Chưa kiểm chứng.
+# Xuất: twoo_compile, twoo_run_image, twoo_set_terminal, twoo_module_version. Workflow chính gọi script này để đưa module đi kèm app (Modules/). Chưa kiểm chứng.
 set -euo pipefail
 OUT="${OUT:-$PWD/twoo-pack}"
 VERSION="${VERSION:-$(date -u +%Y%m%d)-$(git rev-parse --short HEAD 2>/dev/null || echo dev)}"

@@ -111,7 +111,8 @@ enum DocsCatalog {
             Topic(title: "1. Bắt đầu với C2o",        file: "docs-2o-01-bat-dau",       symbol: "1.circle"),
             Topic(title: "2. Biến, kiểu, toán tử",    file: "docs-2o-02-bien-kieu-toan-tu", symbol: "2.circle"),
             Topic(title: "3. Điều khiển, hàm, obj",   file: "docs-2o-03-dieu-khien-ham-obj", symbol: "3.circle"),
-            Topic(title: "4. Nhập xuất, thư viện",    file: "docs-2o-04-nhap-xuat-thu-vien", symbol: "4.circle")
+            Topic(title: "4. Nhập xuất, thư viện",    file: "docs-2o-04-nhap-xuat-thu-vien", symbol: "4.circle"),
+            Topic(title: "5. Class, switch, kiểu dữ liệu", file: "docs-2o-05-class-switch-kieu", symbol: "5.circle")
         ]),
         Group(title: "Công cụ của Catnip", summary: "Tô màu cú pháp, trình xem ảnh/video/hex", symbol: "wrench.and.screwdriver", topics: [
             Topic(title: "Tô màu cú pháp, trình xem file", file: "docs-23-to-mau-trinh-xem", symbol: "photo.on.rectangle")

@@ -94,6 +94,9 @@ def run(img, stdin=b''):
 
     def host(no, a, b, c):
         nonlocal inp
+        if no == 0 and a != 0:
+            import os
+            d = os.read(a, c); mem.wr(b, d); return len(d)
         if no == 0:  # read
             n = min(c, len(inp))
             mem.wr(b, bytes(inp[:n]))
@@ -102,11 +105,50 @@ def run(img, stdin=b''):
         if no == 1:
             data = mem.rd(b, c)
             if a in (1, 2): out.extend(data)
+            else:
+                import os
+                os.write(a, data)
             return c
         if no == 2:
             raise SystemExit(a & 255)
         if no == 3:
             return (-25) & M64  # ENOTTY
+        if no in (4, 5, 6, 7, 8, 9, 10):
+            import os, time
+            def cstr(addr):
+                bs = bytearray()
+                while True:
+                    ch = mem.rd(addr + len(bs), 1)
+                    if ch == b'\0': break
+                    bs += ch
+                return bs.decode('utf8', 'replace')
+            def sg(v):
+                return v - (1 << 64) if v >= (1 << 63) else v
+            try:
+                if no == 4:
+                    fl = b & 0xFFFFFFFF
+                    # cờ Darwin: O_WRONLY 1, O_CREAT 0x200, O_TRUNC 0x400, O_APPEND 8
+                    f = os.O_WRONLY if fl & 1 else os.O_RDONLY
+                    if fl & 0x200: f |= os.O_CREAT
+                    if fl & 0x400: f |= os.O_TRUNC
+                    if fl & 8: f |= os.O_APPEND
+                    return os.open(cstr(a), f, c & 0xFFFF)
+                if no == 5:
+                    os.close(a); return 0
+                if no == 6:
+                    os.unlink(cstr(a)); return 0
+                if no == 7:
+                    return os.lseek(a, sg(b), c)
+                if no == 8:
+                    return 0 if os.path.exists(cstr(a)) else (-2) & M64
+                if no == 9:
+                    time.sleep(c / 1000.0); return 0
+                if no == 10:
+                    t = time.time()
+                    mem.wr(a, struct.pack('<qi', int(t), int((t % 1) * 1e6)) + b'\0\0\0\0')
+                    return 0
+            except OSError as e:
+                return (-e.errno) & M64
         if no == 100:
             xv = struct.unpack('<d', mem.rd(a, 8))[0]
             yv = struct.unpack('<d', mem.rd(b, 8))[0]

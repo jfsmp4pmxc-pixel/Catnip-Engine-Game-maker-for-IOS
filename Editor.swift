@@ -508,9 +508,44 @@ final class EditorViewController: UIViewController {
     }
 
     /// Chạy dự án TwooLang: biên dịch ra arm64 rồi chạy ngay trong app, hiện trong terminal.
+    /// Không có main.2o thì hỏi biên dịch và chạy file .2o nào (lấy trong cả dự án, kể cả thư mục con).
     private func runTwoo() {
         guard !TwooEngine.shared.running, flushSave() else { return }
         textView.resignFirstResponder()
+        let root = store.projectURL(project)
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent("main.2o").path) {
+            TwooEngine.shared.chosenEntry = nil
+            presentTwooTerminal()
+            return
+        }
+        var found: [String] = []
+        if let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+            for case let u as URL in en where u.pathExtension.lowercased() == "2o" {
+                found.append(String(u.path.dropFirst(root.path.count + 1)))
+            }
+        }
+        found.sort()
+        guard !found.isEmpty else { flash("⚠️ Dự án chưa có file .2o nào để chạy"); return }
+        if found.count == 1 {
+            TwooEngine.shared.chosenEntry = root.appendingPathComponent(found[0])
+            presentTwooTerminal()
+            return
+        }
+        let sheet = UIAlertController(title: "Chạy file .2o nào?",
+                                      message: "Dự án không có main.2o. Chọn file để biên dịch và chạy.", preferredStyle: .actionSheet)
+        for rel in found.prefix(40) {
+            sheet.addAction(UIAlertAction(title: rel, style: .default) { [weak self] _ in
+                TwooEngine.shared.chosenEntry = root.appendingPathComponent(rel)
+                self?.presentTwooTerminal()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Huỷ", style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        topPresenter.present(sheet, animated: true)
+    }
+
+    private func presentTwooTerminal() {
         let vc: UIViewController
         #if CATNIP_HAS_ISH
         vc = NativeTerminalViewController(project: project, mode: .twoo)

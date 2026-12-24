@@ -171,6 +171,10 @@ jobs:
           if [ "$WITH_PYTHON" = "true" ]; then
             tools/embed_python.sh "Payload/Catnip.app" "$PWD/python-support"
           fi
+          # Module trình biên dịch C2o (2oLang) rời: dylib đi kèm app ở Modules/, người dùng có thể thay/gỡ trong Cài đặt.
+          OUT="$PWD/twoo-pack" VERSION="${MARKETING_VERSION}-${BUILD_NUMBER}" bash tools/build_twoo_module.sh
+          mkdir -p Payload/Catnip.app/Modules
+          cp twoo-pack/libcatnip2o.dylib Payload/Catnip.app/Modules/libcatnip2o.dylib
           # Quyền JIT / bộ nhớ thực thi cho Clang++ (TrollStore giữ nguyên entitlements đã nhúng).
           cat > ent.plist <<'ENT'
           <?xml version="1.0" encoding="UTF-8"?>

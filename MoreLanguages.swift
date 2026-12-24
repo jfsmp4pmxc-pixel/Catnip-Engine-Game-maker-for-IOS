@@ -129,16 +129,22 @@ extension SyntaxHighlighter {
                 HighlightRule(kind: .punct,   regex: re(#"[\[\]{},]"#))
             ]
         case .twoo:
+            // Theo syntaxes/2oLang.tmLanguage.json của 2oLang (class/new/group/switch/protected/kiểu dữ liệu…).
             return [
                 HighlightRule(kind: .comment, regex: re(#"//[^\n]*|/\*[\s\S]*?\*/"#)),
                 HighlightRule(kind: .string,  regex: re(#""(?:\\[\s\S]|[^\\"\n])*""#)),
-                HighlightRule(kind: .decorator, regex: re(#"^[ \t]*#[ \t]*import\b"#)),
-                HighlightRule(kind: .number,  regex: re(#"\b\d+(?:\.\d+)?\b"#)),
-                HighlightRule(kind: .keyword, regex: re(#"\b(?:global|var|entry|db|define|obj|public|private|msg|if|else|while|break|continue|return|exit|and|or|not|to|input|len|element|random|system|drive|add|rm)\b"#)),
-                HighlightRule(kind: .type,    regex: re(#"\b(?:int|float|string|drive)\b"#)),
+                HighlightRule(kind: .decorator, regex: re(#"^[ \t]*#[ \t]*import\b[ \t]*(?:<[^>\n]*>|\S+)?"#)),
+                HighlightRule(kind: .number,  regex: re(#"\b0[xX][0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b"#)),
+                HighlightRule(kind: .keyword, regex: re(#"\b(?:if|else|while|break|continue|return|exit|switch|case|default|to|and|or|not|public|private|protected|global|var|entry|db|drive|obj|define|class|group|new|msg|input|len|element|random|add|rm)\b"#)),
+                HighlightRule(kind: .type,    regex: re(#"\b(?:int|float|double|long|short|char|bool|string|void)\b"#)),
                 HighlightRule(kind: .bool,    regex: re(#"\b(?:true|false|nil)\b"#)),
+                HighlightRule(kind: .builtin, regex: re(#"\bthis\b"#)),
                 HighlightRule(kind: .attr,    regex: re(#"\b(?:black|red|green|yellow|blue|magenta|cyan|white|gray)\b"#)),
+                HighlightRule(kind: .builtin, regex: re(#"\bsystem(?:\.[A-Za-z_]\w*)*"#)),
+                HighlightRule(kind: .function,regex: re(#"\b(?:alloc|free|peek|poke|delay_(?:us|ms|s|min|h)|time_(?:us|ms|s))(?=\s*\()"#)),
                 HighlightRule(kind: .function,regex: re(#"\b[A-Za-z_]\w*(?=\s*\()"#)),
+                HighlightRule(kind: .function, late: true, regex: re(#"(?<=\bdefine (?:int|float|double|long|short|char|bool|string|void) )[A-Za-z_]\w*|(?<=\bdefine )(?!(?:int|float|double|long|short|char|bool|string|void)\b)[A-Za-z_]\w*"#)),
+                HighlightRule(kind: .type, late: true, regex: re(#"(?<=\bclass )[A-Za-z_]\w*|(?<=\bnew )[A-Za-z_]\w*|(?<=\bgroup )[A-Za-z_]\w*"#)),
                 HighlightRule(kind: .op,      regex: re(#"[+\-*/%=<>!^]+"#)),
                 HighlightRule(kind: .punct,   regex: re(#"[{}()\[\];,.]"#))
             ]
