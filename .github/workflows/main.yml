@@ -71,6 +71,10 @@ jobs:
       # Bản LÖVE đã kiểm chứng build được (xem workflow love-core.yml)
       LOVE_REF: ef388d4371f5932491fbdcdd65ac7240e11c31a8
       DEPS_REF: a5522634f1e581a1ebab73bf3ab4bd7a853b7a3e
+      # brew nhanh hơn: không tự cập nhật/dọn dẹp
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
 
     steps:
       - name: Checkout
@@ -84,11 +88,64 @@ jobs:
           echo "Configuration: $CONFIG"
           xcodebuild -version
 
-      - name: Install XcodeGen & xcbeautify
-        run: brew install xcodegen xcbeautify
+      - name: Install XcodeGen, xcbeautify & ldid
+        run: brew install xcodegen xcbeautify ldid
+
+      # ---- Cache: các phần nặng ít thay đổi (đổi REF/script thì tự dựng lại) ----
+      - name: Cache LOVE core
+        id: cache-love
+        if: ${{ inputs.with_love }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            love
+            build-love
+          key: love-core-v1-${{ env.LOVE_REF }}-${{ env.DEPS_REF }}
+
+      - name: Cache iSH core
+        id: cache-ish
+        if: ${{ inputs.with_ish }}
+        uses: actions/cache@v4
+        with:
+          path: ish-core
+          key: ish-core-v1-${{ env.ISH_REF }}-${{ hashFiles('tools/build_ish_core.sh', 'tools/fakefs.c') }}
+
+      - name: Python cache key (đổi mỗi tuần để nhận gói mới)
+        id: pykey
+        if: ${{ inputs.with_python }}
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CPython support
+        id: cache-py
+        if: ${{ inputs.with_python }}
+        uses: actions/cache@v4
+        with:
+          path: python-support
+          key: python-support-v1-${{ steps.pykey.outputs.week }}-${{ hashFiles('tools/fetch_python.sh') }}
+
+      - name: Cache pip (wheel iOS)
+        if: ${{ inputs.with_python }}
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: pip-ios-v1-${{ inputs.python_packages }}-${{ steps.pykey.outputs.week }}
+
+      - name: Cache Swift packages (SwiftTerm…)
+        uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: spm-v1-${{ hashFiles('tools/gen_project_yml.py') }}
+          restore-keys: spm-v1-
+
+      - name: Cache module C2o (libcatnip2o.dylib)
+        id: cache-twoo
+        uses: actions/cache@v4
+        with:
+          path: twoo-pack
+          key: twoo-module-v1-${{ hashFiles('TwooLang/**', 'tools/build_twoo_module.sh') }}
 
       - name: Build LOVE core (liblove.a)
-        if: ${{ inputs.with_love }}
+        if: ${{ inputs.with_love && steps.cache-love.outputs.cache-hit != 'true' }}
         run: |
           set -e
           fetch() { # url dir ref
@@ -113,12 +170,18 @@ jobs:
           ls -lh build-love/Release-iphoneos/liblove.a
 
       - name: Build iSH core (libish*.a + rootfs)
-        if: ${{ inputs.with_ish }}
+        if: ${{ inputs.with_ish && steps.cache-ish.outputs.cache-hit != 'true' }}
         run: OUT="$PWD/ish-core" tools/build_ish_core.sh
 
       - name: Fetch CPython for iOS
-        if: ${{ inputs.with_python }}
+        if: ${{ inputs.with_python && steps.cache-py.outputs.cache-hit != 'true' }}
         run: OUT="$PWD/python-support" tools/fetch_python.sh
+
+      - name: Build C2o module (libcatnip2o.dylib)
+        if: ${{ steps.cache-twoo.outputs.cache-hit != 'true' }}
+        run: |
+          H="${{ hashFiles('TwooLang/**', 'tools/build_twoo_module.sh') }}"
+          OUT="$PWD/twoo-pack" VERSION="src-${H:0:8}" bash tools/build_twoo_module.sh
 
       - name: Generate Xcode project
         run: |
@@ -172,7 +235,6 @@ jobs:
             tools/embed_python.sh "Payload/Catnip.app" "$PWD/python-support"
           fi
           # Module trình biên dịch C2o (2oLang) rời: dylib đi kèm app ở Modules/, người dùng có thể thay/gỡ trong Cài đặt.
-          OUT="$PWD/twoo-pack" VERSION="${MARKETING_VERSION}-${BUILD_NUMBER}" bash tools/build_twoo_module.sh
           mkdir -p Payload/Catnip.app/Modules
           cp twoo-pack/libcatnip2o.dylib Payload/Catnip.app/Modules/libcatnip2o.dylib
           # Quyền JIT / bộ nhớ thực thi cho Clang++ (TrollStore giữ nguyên entitlements đã nhúng).
@@ -188,7 +250,6 @@ jobs:
           </dict></plist>
           ENT
           sed -i '' 's/^          //' ent.plist
-          brew install ldid >/dev/null 2>&1 || true
           if command -v ldid >/dev/null; then
             EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$PLIST")
             ldid -Sent.plist "Payload/Catnip.app/$EXE" && echo "✅ đã nhúng entitlements JIT"
