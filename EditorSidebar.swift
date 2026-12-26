@@ -47,6 +47,7 @@ extension EditorViewController {
     func reloadTree() {
         entries = store.tree(project: project, expanded: expanded)
         fileTable.reloadData()
+        if tabBarHeight != nil { refreshTabs() }
     }
 
     /// Mở các thư mục cha của một đường dẫn để file mới tạo hiện ra trong cây.
@@ -242,6 +243,7 @@ extension EditorViewController {
             do {
                 try self.store.rename(project: self.project, from: e.path, to: newPath)
                 self.expanded = Set(self.expanded.map { self.remap($0, from: e.path, to: newPath) })
+                self.remapTabs(from: e.path, to: newPath)
                 var reopen: String?
                 if let cur = self.currentPath {
                     let mapped = self.remap(cur, from: e.path, to: newPath)
@@ -270,6 +272,7 @@ extension EditorViewController {
                 ProjectClipboard.item = nil
                 if clip.project == project, newPath != clip.path {
                     expanded = Set(expanded.map { remap($0, from: clip.path, to: newPath) })
+                    remapTabs(from: clip.path, to: newPath)
                     if let cur = currentPath {
                         let mapped = remap(cur, from: clip.path, to: newPath)
                         if mapped != cur { isDirty = false; revealParents(of: newPath); reloadTree(); openFile(mapped); return }
@@ -303,6 +306,7 @@ extension EditorViewController {
                 if let next = self.allFilePaths().first { self.openFile(next) } else { self.showNoFile() }
             }
             self.reloadTree()
+            self.refreshTabs()
         }
     }
 }

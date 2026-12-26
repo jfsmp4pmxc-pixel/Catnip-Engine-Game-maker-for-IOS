@@ -43,6 +43,11 @@ final class EditorViewController: UIViewController {
     var expanded = Set<String>()
     var entries: [FileEntry] = []
     var spellIssues: [VietnameseSpell.Issue] = []
+    // Thanh tab (EditorTabs.swift)
+    var openTabs: [String] = []
+    var tabStates: [String: (NSRange, CGPoint)] = [:]
+    let tabBar = EditorTabBar()
+    var tabBarHeight: NSLayoutConstraint!
 
     // Đồng bộ với thay đổi từ bên ngoài (ứng dụng Tệp, shell…)
     var baselineText: String?          // nội dung file đang mở ở lần đọc/ghi gần nhất
@@ -58,6 +63,9 @@ final class EditorViewController: UIViewController {
     private let hScroll = SimulScrollView()
     var suggestPopup: SuggestPopupView?
     var suggestTyping = false
+    var suggestDoc: String?                 // mô tả mục đầu danh sách gợi ý (hiện ở thanh trạng thái)
+    var fileSymbols: [CodeSymbol] = []      // hàm/class/biến đã quét của file đang mở
+    var symbolWork: DispatchWorkItem?
     private var tvWidthFill: NSLayoutConstraint!
     private var tvWidthFixed: NSLayoutConstraint!
     let mediaHost = UIView()
@@ -119,6 +127,7 @@ final class EditorViewController: UIViewController {
         titleLabel.lineBreakMode = .byTruncatingMiddle
         buildNavItems()
         buildStatusBar()
+        setupTabBar()
         buildEditor()
         buildSidebar()
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme),
@@ -128,6 +137,7 @@ final class EditorViewController: UIViewController {
         SettingsStore.shared.update { $0.lastProject = self.project }
         loadExpanded()
         reloadTree()
+        restoreTabs()
         openInitialFile()
         applyTheme()
     }
@@ -239,17 +249,17 @@ final class EditorViewController: UIViewController {
         tvWidthFill.isActive = true
 
         NSLayoutConstraint.activate([
-            gutter.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            gutter.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             gutter.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             gutter.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
             gutterWidth,
 
-            mediaHost.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            mediaHost.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             mediaHost.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             mediaHost.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             mediaHost.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
-            hScroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            hScroll.topAnchor.constraint(equalTo: tabBar.bottomAnchor),
             hScroll.leadingAnchor.constraint(equalTo: gutter.trailingAnchor),
             hScroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             hScroll.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
@@ -310,6 +320,7 @@ final class EditorViewController: UIViewController {
 
     func openFile(_ path: String) {
         flushSave()
+        saveTabState(of: currentPath)
         currentPath = path
         hideViewer()
         if store.isTextFile(project: project, path: path), let text = store.read(project: project, path: path) {
@@ -335,6 +346,9 @@ final class EditorViewController: UIViewController {
         textView.selectedRange = NSRange(location: 0, length: 0)
         textView.setContentOffset(.zero, animated: false)
         textView.undoManager?.removeAllActions()
+        if canEdit { restoreTabState(of: path) }
+        noteTabOpened(path)
+        scheduleSymbolScan(immediately: true)
         SettingsStore.shared.update { $0.lastFile = path }
         rebuildLanguageMenu()
         refreshGutter()
@@ -394,6 +408,7 @@ final class EditorViewController: UIViewController {
         textView.isEditable = false
         textView.text = ""
         SettingsStore.shared.update { $0.lastFile = nil }
+        refreshTabs()
         rebuildLanguageMenu()
         refreshGutter()
         updateTitle()
@@ -822,12 +837,18 @@ final class EditorViewController: UIViewController {
                          .foregroundColor: t.mutedColor]))
         titleLabel.attributedText = text
         titleLabel.sizeToFit()
+        refreshTabs()
     }
 
     func updateStatus() {
         if let msg = flashText {
             statusLabel.text = msg
             statusLabel.textColor = Appearance.theme.accentColor
+        } else if let doc = suggestDoc, suggestPopup != nil {
+            statusLabel.text = doc
+            statusLabel.textColor = Appearance.theme.mutedColor
+        } else if let hint = signatureHintText() {
+            statusLabel.attributedText = hint
         } else {
             statusLabel.text = statusSummary()
             statusLabel.textColor = Appearance.theme.mutedColor
@@ -964,6 +985,7 @@ extension EditorViewController: UITextViewDelegate {
         refreshGutter()
         updateStatus()
         updateScrollExtent()        // dòng vừa gõ dài hơn bề rộng cũ thì mở rộng ngay (không đợi tô màu)
+        scheduleSymbolScan()
         updateSuggestions()
     }
 
@@ -1100,49 +1122,62 @@ final class LineNumberGutter: UIView {
 
 // MARK: - Gợi ý code (cửa sổ nổi)
 extension EditorViewController {
-    /// Tiền tố (chữ/số/_) ngay trước con trỏ; nil nếu không nên gợi ý.
-    private func suggestPrefix() -> (String, NSRange)? {
+    /// Ngữ cảnh gợi ý tại con trỏ (tiền tố, receiver sau dấu chấm…); nil nếu không nên gợi ý.
+    private func suggestContext() -> SuggestContext? {
         guard canEdit, SettingsStore.shared.settings.codeSuggest, mediaHost.isHidden,
               language != .plaintext, language != .markdown, textView.markedTextRange == nil,
               textView.selectedRange.length == 0 else { return nil }
         let ns = (textView.text ?? "") as NSString
-        let caret = textView.selectedRange.location
-        guard caret <= ns.length, caret > 0 else { return nil }
-        var start = caret
-        while start > 0, let u = Optional(ns.character(at: start - 1)),
-              let sc = Unicode.Scalar(u), (CharacterSet.alphanumerics.contains(sc) || sc == "_") { start -= 1 }
-        guard caret - start >= 2 else { return nil }
-        let first = Unicode.Scalar(ns.character(at: start))
-        if let f = first, CharacterSet.decimalDigits.contains(f) { return nil }
-        // không gợi ý khi caret ở giữa một từ
-        if caret < ns.length, let sc = Unicode.Scalar(ns.character(at: caret)),
-           CharacterSet.alphanumerics.contains(sc) || sc == "_" { return nil }
-        let r = NSRange(location: start, length: caret - start)
-        return (ns.substring(with: r), r)
+        return CodeSuggester.context(text: ns, caret: textView.selectedRange.location, language: language)
+    }
+
+    /// Quét lại hàm/class/biến của file đang mở (nền, trễ 0,5 s sau lần gõ cuối).
+    func scheduleSymbolScan(immediately: Bool = false) {
+        symbolWork?.cancel()
+        guard canEdit, language != .plaintext, language != .markdown else { fileSymbols = []; return }
+        let text = textView.text ?? ""
+        let lang = language
+        let w = DispatchWorkItem { [weak self] in
+            let syms = CodeSuggester.scanSymbols(text, language: lang)
+            DispatchQueue.main.async {
+                guard let self = self, self.language == lang else { return }
+                self.fileSymbols = syms
+                self.updateStatus()
+            }
+        }
+        symbolWork = w
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + (immediately ? 0 : 0.5), execute: w)
+        CodeSuggester.refreshProject(project, language: lang, excluding: currentPath)
     }
 
     func updateSuggestions() {
         suggestTyping = true
         defer { suggestTyping = false }
-        guard let (prefix, _) = suggestPrefix() else { hideSuggestions(); return }
+        guard let ctx = suggestContext() else { hideSuggestions(); return }
         let ns = (textView.text ?? "") as NSString
-        let items = CodeSuggester.items(prefix: prefix, language: language, text: ns, caret: textView.selectedRange.location)
+        let items = CodeSuggester.items(ctx: ctx, language: language, text: ns, caret: textView.selectedRange.location,
+                                        symbols: fileSymbols, project: project)
         guard !items.isEmpty else { hideSuggestions(); return }
         let popup: SuggestPopupView
         if let p = suggestPopup { popup = p } else {
             popup = SuggestPopupView(frame: CGRect(origin: .zero, size: SuggestPopupView.savedSize))
-            popup.onPick = { [weak self] it in self?.acceptSuggestion(it.text) }
+            popup.onPick = { [weak self] it in self?.acceptSuggestion(it) }
             view.addSubview(popup)
             suggestPopup = popup
         }
         popup.applyTheme()
         popup.setItems(items)
+        suggestDoc = items.first.map { $0.detail.isEmpty ? $0.text : $0.detail }
         positionSuggestions()
+        updateStatus()
     }
 
     func hideSuggestions() {
+        let had = suggestPopup != nil
         suggestPopup?.removeFromSuperview()
         suggestPopup = nil
+        suggestDoc = nil
+        if had { updateStatus() }
     }
 
     /// Đặt cửa sổ ngay dưới con trỏ (hoặc trên nếu hết chỗ), giữ trong màn hình.
@@ -1163,13 +1198,51 @@ extension EditorViewController {
         popup.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
-    func acceptSuggestion(_ word: String) {
-        guard let (_, range) = suggestPrefix() else { hideSuggestions(); return }
+    func acceptSuggestion(_ item: SuggestItem) {
+        guard let ctx = suggestContext() else { hideSuggestions(); return }
         suggestTyping = true
-        textView.selectedRange = range
-        textView.insertText(word)
+        textView.selectedRange = ctx.range
+        let ns = (textView.text ?? "") as NSString
+        var s = item.insert ?? item.text
+        var caretBack = 0
+        if item.kind == .snippet {
+            let lineStart = ns.lineRange(for: NSRange(location: ctx.range.location, length: 0)).location
+            let before = ns.substring(with: NSRange(location: lineStart, length: ctx.range.location - lineStart))
+            let indent = String(before.prefix(while: { $0 == " " || $0 == "\t" }))
+            s = s.replacingOccurrences(of: "\t", with: indentUnit).replacingOccurrences(of: "\n", with: "\n" + indent)
+            if let r = s.range(of: "$0") {
+                caretBack = s[r.upperBound...].utf16.count
+                s.removeSubrange(r)
+            }
+        } else if let a = item.args, item.insert == nil {
+            let after = ctx.range.location + ctx.range.length
+            let nextIsParen = after < ns.length && ns.character(at: after) == 40
+            if !nextIsParen { s += "()"; caretBack = a.isEmpty ? 0 : 1 }
+        }
+        textView.insertText(s)
+        if caretBack > 0 {
+            let loc = textView.selectedRange.location - caretBack
+            if loc >= 0 { textView.selectedRange = NSRange(location: loc, length: 0) }
+        }
         suggestTyping = false
         hideSuggestions()
+        updateStatus()
+    }
+
+    /// Chữ ký + tham số hiện tại khi con trỏ nằm trong ngoặc một lời gọi hàm đã biết.
+    func signatureHintText() -> NSAttributedString? {
+        guard canEdit, SettingsStore.shared.settings.codeSuggest, mediaHost.isHidden, textView.markedTextRange == nil,
+              language != .plaintext, language != .markdown else { return nil }
+        let ns = (textView.text ?? "") as NSString
+        guard let h = CodeSuggester.signatureHint(text: ns, caret: textView.selectedRange.location, language: language,
+                                                  symbols: fileSymbols, project: project) else { return nil }
+        let t = Appearance.theme
+        let mono = UIFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let out = NSMutableAttributedString(string: h.text, attributes: [.font: mono, .foregroundColor: t.mutedColor])
+        if let r = h.paramRange {
+            out.addAttributes([.font: UIFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: t.accentColor], range: r)
+        }
+        return out
     }
 }
 
