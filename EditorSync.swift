@@ -206,7 +206,8 @@ extension EditorViewController {
                 item("Chạy workflow…", "play.circle", .workflows),
                 item("Tình trạng workflows", "list.bullet.rectangle", .runs),
             ]),
-            group([item("Releases (đăng, sửa, xoá)…", "shippingbox", .releases)]),
+            group([item("Releases (đăng, sửa, xoá)…", "shippingbox", .releases),
+                   item("Thống kê repo (sao, fork, lượt xem)…", "chart.bar.xaxis", .stats)]),
             group([
                 item("Đổi tên repo…", "pencil", .renameRepo),
                 item("Xoá repo…", "trash", .deleteRepo, destructive: true),

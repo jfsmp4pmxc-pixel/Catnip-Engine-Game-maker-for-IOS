@@ -69,7 +69,7 @@ private let relativeFormatter: RelativeDateTimeFormatter = {
 // MARK: - Màn hình chính
 
 /// Việc cần làm ngay khi mở màn hình (từ mục "Công cụ" trong menu ⋯ của editor).
-enum GitHubAction { case screen, pull, push, changeBranch, renameRepo, deleteRepo, workflows, runs, releases }
+enum GitHubAction { case screen, pull, push, changeBranch, renameRepo, deleteRepo, workflows, runs, releases, stats }
 
 final class GitHubViewController: UITableViewController {
     private struct Item {
@@ -124,6 +124,7 @@ final class GitHubViewController: UITableViewController {
         case .workflows: openWorkflows()
         case .runs: openRuns()
         case .releases: openReleases()
+        case .stats: openStats()
         case .pull: doPull(overwrite: false)
         case .push: choosePushItems()
         case .changeBranch: changeBranch()
@@ -180,6 +181,7 @@ final class GitHubViewController: UITableViewController {
                 s.append(Section(header: "Quản lý repo", footer: "Sửa mô tả, hiển thị, tính năng; xem lịch sử commit và thay đổi; mời hoặc xoá cộng tác viên; xem và quản lý fork.", items: [
                     Item(title: "Thiết lập repo", subtitle: "Tên, mô tả, hiển thị, nhánh mặc định, tính năng…", icon: "slider.horizontal.3", chevron: true) { [weak self] in self?.openRepoSettings() },
                     Item(title: "Commits", subtitle: "Lịch sử, chi tiết, tạo nhánh, đặt lại nhánh", icon: "clock.arrow.circlepath", chevron: true) { [weak self] in self?.openCommits() },
+                    Item(title: "Thống kê & lượt truy cập", subtitle: "Sao, fork, theo dõi, lượt xem/clone, nguồn truy cập, ngôn ngữ…", icon: "chart.bar.xaxis", chevron: true) { [weak self] in self?.openStats() },
                     Item(title: "Cộng tác viên", subtitle: "Mời, đổi quyền, xoá", icon: "person.2", chevron: true) { [weak self] in self?.openCollaborators() },
                     Item(title: "Forks của repo", icon: "tuningfork", chevron: true) { [weak self] in self?.openForks(mine: false) },
                 ]))
@@ -361,6 +363,11 @@ final class GitHubViewController: UITableViewController {
     private func openCommits() {
         guard let l = link else { return }
         navigationController?.pushViewController(GitHubCommitsViewController(repo: l.repo, branch: l.branch), animated: true)
+    }
+
+    private func openStats() {
+        guard let l = link else { return }
+        navigationController?.pushViewController(GitHubStatsViewController(repo: l.repo), animated: true)
     }
 
     private func openCollaborators() {
