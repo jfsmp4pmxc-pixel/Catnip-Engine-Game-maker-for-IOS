@@ -225,6 +225,7 @@ extension UIColor {
 enum Language: String, CaseIterable, Codable {
     case lua, javascript, html, css, json, python, swift, c, cpp, java, csharp, rust, go, shell, markdown, plaintext
     case asm, fortran, php, ruby, sql, yaml, toml, dart, twoo
+    case kotlin, typescript, scala, groovy, zig, solidity, glsl, haskell, perl, rlang, matlab, julia, elixir, erlang, ocaml, fsharp, pascal, vb, powershell, batch, makefile, dockerfile, cmake, graphql, protobuf, lisp, clojure, latex, diff, verilog, vhdl, cobol, prolog, tcl, nim
 
     var displayName: String {
         switch self {
@@ -253,14 +254,88 @@ enum Language: String, CaseIterable, Codable {
         case .toml:       return "TOML / INI"
         case .dart:       return "Dart"
         case .twoo:       return "C2o"
+        case .kotlin:   return "Kotlin"
+        case .typescript:return "TypeScript"
+        case .scala:    return "Scala"
+        case .groovy:   return "Groovy"
+        case .zig:      return "Zig"
+        case .solidity: return "Solidity"
+        case .glsl:     return "GLSL / HLSL"
+        case .haskell:  return "Haskell"
+        case .perl:     return "Perl"
+        case .rlang:    return "R"
+        case .matlab:   return "MATLAB / Octave"
+        case .julia:    return "Julia"
+        case .elixir:   return "Elixir"
+        case .erlang:   return "Erlang"
+        case .ocaml:    return "OCaml"
+        case .fsharp:   return "F#"
+        case .pascal:   return "Pascal / Delphi"
+        case .vb:       return "Visual Basic"
+        case .powershell:return "PowerShell"
+        case .batch:    return "Batch (.bat)"
+        case .makefile: return "Makefile"
+        case .dockerfile:return "Dockerfile"
+        case .cmake:    return "CMake"
+        case .graphql:  return "GraphQL"
+        case .protobuf: return "Protocol Buffers"
+        case .lisp:     return "Lisp / Scheme"
+        case .clojure:  return "Clojure"
+        case .latex:    return "LaTeX"
+        case .diff:     return "Diff / Patch"
+        case .verilog:  return "Verilog"
+        case .vhdl:     return "VHDL"
+        case .cobol:    return "COBOL"
+        case .prolog:   return "Prolog"
+        case .tcl:      return "Tcl"
+        case .nim:      return "Nim"
         }
     }
 
     static func detect(_ filename: String) -> Language {
+        let lower = (filename as NSString).lastPathComponent.lowercased()
+        if lower == "makefile" || lower == "gnumakefile" { return .makefile }
+        if lower == "dockerfile" || lower.hasPrefix("dockerfile.") { return .dockerfile }
+        if lower == "cmakelists.txt" { return .cmake }
         let ext = (filename as NSString).pathExtension.lowercased()
         switch ext {
+        case "kt","kts": return .kotlin
+        case "ts","tsx","mts","cts": return .typescript
+        case "scala","sc","sbt": return .scala
+        case "groovy","gradle","gvy": return .groovy
+        case "zig": return .zig
+        case "sol": return .solidity
+        case "glsl","vert","frag","geom","comp","hlsl","fx","metal","wgsl": return .glsl
+        case "hs","lhs": return .haskell
+        case "pl","pm","t": return .perl
+        case "r","rmd": return .rlang
+        case "mat","octave": return .matlab
+        case "jl": return .julia
+        case "ex","exs": return .elixir
+        case "erl","hrl": return .erlang
+        case "ml","mli": return .ocaml
+        case "fs","fsx","fsi": return .fsharp
+        case "pas","pp","dpr","lpr": return .pascal
+        case "vb","vbs","bas","vba": return .vb
+        case "ps1","psm1","psd1": return .powershell
+        case "bat","cmd": return .batch
+        case "mk","mak": return .makefile
+        case "dockerfile": return .dockerfile
+        case "cmake": return .cmake
+        case "graphql","gql": return .graphql
+        case "proto": return .protobuf
+        case "lisp","lsp","el","scm","ss","rkt","cl": return .lisp
+        case "clj","cljs","cljc","edn": return .clojure
+        case "tex","sty","cls","bib": return .latex
+        case "diff","patch": return .diff
+        case "v","sv","svh","vh": return .verilog
+        case "vhd","vhdl": return .vhdl
+        case "cob","cbl","cobol","cpy": return .cobol
+        case "pro","prolog": return .prolog
+        case "tcl","tk": return .tcl
+        case "nim","nims": return .nim
         case "lua":                              return .lua
-        case "js","mjs","cjs","jsx","ts","tsx": return .javascript
+        case "js","mjs","cjs","jsx": return .javascript
         case "html","htm","xml","vue","svg":     return .html
         case "css","scss","less":                return .css
         case "json":                             return .json
@@ -268,7 +343,7 @@ enum Language: String, CaseIterable, Codable {
         case "swift":                            return .swift
         case "c","h","m":                        return .c
         case "cpp","cc","cxx","hpp","hh","hxx","mm","ino": return .cpp
-        case "java","kt","kts":                  return .java
+        case "java":                             return .java
         case "cs":                               return .csharp
         case "rs":                               return .rust
         case "go":                               return .go
@@ -458,7 +533,8 @@ enum SyntaxHighlighter {
             ]
         case .plaintext:
             return []
-        case .asm, .fortran, .php, .ruby, .sql, .yaml, .toml, .dart, .twoo:
+        case .asm, .fortran, .php, .ruby, .sql, .yaml, .toml, .dart, .twoo,
+             .kotlin, .typescript, .scala, .groovy, .zig, .solidity, .glsl, .haskell, .perl, .rlang, .matlab, .julia, .elixir, .erlang, .ocaml, .fsharp, .pascal, .vb, .powershell, .batch, .makefile, .dockerfile, .cmake, .graphql, .protobuf, .lisp, .clojure, .latex, .diff, .verilog, .vhdl, .cobol, .prolog, .tcl, .nim:
             return moreRules(for: language)
         }
     }

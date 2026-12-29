@@ -5,6 +5,7 @@
 
 import UIKit
 import Darwin
+import MachO
 
 enum TwooModule {
     static let defaultURL = "https://github.com/jfsmp4pmxc-pixel/Catnip-Engine-Game-maker-for-IOS/releases/download/twoo-module/libcatnip2o.dylib"
@@ -42,30 +43,81 @@ enum TwooModule {
     static var bundledURL: URL { Bundle.main.bundleURL.appendingPathComponent("Modules/libcatnip2o.dylib") }
     static var hasBundled: Bool { FileManager.default.fileExists(atPath: bundledURL.path) }
 
-    private static func open(_ url: URL) -> Backend? {
-        guard let h = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
-            loadError = dlerror().map { String(cString: $0) } ?? "không rõ"
-            return nil
-        }
+    private static func make(_ h: UnsafeMutableRawPointer, close: Bool) -> Backend? {
         guard let c = dlsym(h, "twoo_compile"), let r = dlsym(h, "twoo_run_image"),
               let t = dlsym(h, "twoo_set_terminal"), let v = dlsym(h, "twoo_module_version") else {
-            dlclose(h)
+            if close { dlclose(h) }
             loadError = "module thiếu hàm (twoo_compile / twoo_run_image / twoo_set_terminal / twoo_module_version)"
             return nil
         }
-        handle = h
+        if close { handle = h }
         let ver = unsafeBitCast(v, to: VersionFn.self)().map { String(cString: $0) } ?? "?"
         return Backend(compile: unsafeBitCast(c, to: CompileFn.self), run: unsafeBitCast(r, to: RunFn.self),
                        setTerminal: unsafeBitCast(t, to: TermFn.self), version: ver, isModule: true,
                        stop: dlsym(h, "twoo_request_stop").map { unsafeBitCast($0, to: (@convention(c) () -> Void).self) })
     }
 
-    /// Module đã cài (Application Support) nếu nạp được, không thì module đi kèm app; nil nếu không có cái nào dùng được.
+    private static func open(_ url: URL) -> Backend? {
+        guard let h = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
+            loadError = dlerror().map { String(cString: $0) } ?? "không rõ"
+            return nil
+        }
+        return make(h, close: true)
+    }
+
+    /// Nguồn của module đang dùng (để hiện ở Cài đặt).
+    private(set) static var source = ""
+
+    /// Các chỗ TrollFools / công cụ tiêm khác hay đặt dylib: gốc bundle, Frameworks, Modules, PlugIns…
+    private static func injectedCandidates() -> [URL] {
+        let fm = FileManager.default
+        let base = Bundle.main.bundleURL
+        var out: [URL] = []
+        for sub in ["", "Frameworks", "Modules", "PlugIns", "Libraries", "@executable_path", "Frameworks/@executable_path"] {
+            let d = sub.isEmpty ? base : base.appendingPathComponent(sub, isDirectory: true)
+            guard let items = try? fm.contentsOfDirectory(atPath: d.path) else { continue }
+            for n in items {
+                let low = n.lowercased()
+                guard low.contains("catnip2o") || low.contains("twoo") || low.contains("2olang") else { continue }
+                let u = d.appendingPathComponent(n)
+                if low.hasSuffix(".dylib") { out.append(u) }
+                else if low.hasSuffix(".framework") {
+                    let stem = (n as NSString).deletingPathExtension
+                    out.append(u.appendingPathComponent(stem))
+                }
+            }
+        }
+        return out
+    }
+
+    /// Module đã được nạp sẵn vào tiến trình (TrollFools thêm lệnh nạp vào file chạy) hoặc nằm ở chỗ khác.
+    private static func injectedBackend() -> Backend? {
+        // 1) Ký hiệu đã có sẵn trong tiến trình
+        if let h = dlopen(nil, RTLD_NOW), dlsym(h, "twoo_compile") != nil, let b = make(h, close: false) {
+            source = "đã nạp sẵn trong tiến trình"; return b
+        }
+        // 2) Ảnh dyld đã nạp có tên chứa catnip2o/twoo
+        for i in 0..<_dyld_image_count() {
+            guard let cn = _dyld_get_image_name(i) else { continue }
+            let name = String(cString: cn)
+            let low = name.lowercased()
+            guard low.contains("catnip2o") || low.contains("twoo") else { continue }
+            if let h = dlopen(name, RTLD_NOW | RTLD_NOLOAD), let b = make(h, close: false) { source = "tiêm (TrollFools)"; return b }
+        }
+        // 3) Tìm file trong bundle
+        for u in injectedCandidates() {
+            if let b = open(u) { source = "tiêm (\(u.lastPathComponent))"; return b }
+        }
+        return nil
+    }
+
+    /// Module đã cài (Application Support) nếu nạp được, không thì module đi kèm app, không thì module tiêm ngoài; nil nếu không có cái nào dùng được.
     static var backend: Backend? {
         if let b = loaded { return b }
         loadError = nil
-        if isInstalled, let b = open(libraryURL) { loaded = b; loadedFromBundle = false; return b }
-        if hasBundled, let b = open(bundledURL) { loaded = b; loadedFromBundle = true; return b }
+        if isInstalled, let b = open(libraryURL) { loaded = b; loadedFromBundle = false; source = "đã cài thêm"; return b }
+        if hasBundled, let b = open(bundledURL) { loaded = b; loadedFromBundle = true; source = "đi kèm app"; return b }
+        if let b = injectedBackend() { loaded = b; loadedFromBundle = true; return b }
         return nil
     }
 
@@ -80,7 +132,7 @@ enum TwooModule {
     }
 
     static var statusText: String {
-        if let b = backend { return "Module \(b.version)" + (loadedFromBundle ? " (đi kèm app)" : " (đã cài thêm)") }
+        if let b = backend { return "Module \(b.version) (\(source))" }
         if let e = loadError { return "Chưa có module dùng được (\(e))" }
         return "Chưa có module"
     }

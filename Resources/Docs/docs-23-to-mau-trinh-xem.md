@@ -28,6 +28,41 @@ Catnip tự nhận ngôn ngữ theo đuôi file. Bạn cũng có thể chọn ta
 | YAML | `.yml .yaml` |
 | TOML / INI | `.toml .ini .cfg .conf .properties` |
 | Dart | `.dart` |
+| Kotlin | `.kt .kts` |
+| TypeScript | `.ts .tsx .mts .cts` |
+| Scala | `.scala .sc .sbt` |
+| Groovy | `.groovy .gradle` |
+| Zig | `.zig` |
+| Solidity | `.sol` |
+| GLSL / HLSL / Metal / WGSL | `.glsl .vert .frag .hlsl .metal .wgsl` |
+| Haskell | `.hs .lhs` |
+| Perl | `.pl .pm .t` |
+| R | `.r .rmd` |
+| MATLAB / Octave | `.mat .octave` |
+| Julia | `.jl` |
+| Elixir | `.ex .exs` |
+| Erlang | `.erl .hrl` |
+| OCaml | `.ml .mli` |
+| F# | `.fs .fsx .fsi` |
+| Pascal / Delphi | `.pas .pp .dpr` |
+| Visual Basic | `.vb .vbs .bas .vba` |
+| PowerShell | `.ps1 .psm1 .psd1` |
+| Batch | `.bat .cmd` |
+| Makefile | `Makefile`, `.mk` |
+| Dockerfile | `Dockerfile` |
+| CMake | `CMakeLists.txt`, `.cmake` |
+| GraphQL | `.graphql .gql` |
+| Protocol Buffers | `.proto` |
+| Lisp / Scheme | `.lisp .el .scm .rkt` |
+| Clojure | `.clj .cljs .cljc .edn` |
+| LaTeX | `.tex .sty .cls .bib` |
+| Diff / Patch | `.diff .patch` |
+| Verilog / SystemVerilog | `.v .sv .svh` |
+| VHDL | `.vhd .vhdl` |
+| COBOL | `.cob .cbl .cpy` |
+| Prolog | `.pro .prolog` |
+| Tcl | `.tcl .tk` |
+| Nim | `.nim .nims` |
 | Markdown | `.md .markdown` |
 
 Ngôn ngữ nào chưa có, bạn nhập định cú pháp TextMate (`.tmLanguage` hoặc `.tmbundle`) ở **Cài đặt → Công cụ → Định cú pháp**.

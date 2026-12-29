@@ -26,7 +26,7 @@ import UIKit
 extension SyntaxHighlighter {
 
     /// Bộ luật tổng quát: chú thích/chuỗi do người gọi đưa vào, phần còn lại theo danh sách từ khoá.
-    private static func generic(comment: String, string: String, extras: [HighlightRule] = [],
+    static func generic(comment: String, string: String, extras: [HighlightRule] = [],
                                 keywords: String, bools: String, types: String = "",
                                 ci: Bool = false,
                                 funcPattern: String = #"\b[A-Za-z_]\w*(?=\s*\()"#) -> [HighlightRule] {
@@ -154,7 +154,7 @@ extension SyntaxHighlighter {
                          types: "int|double|num|bool|String|List|Map|Set|Future|Stream|Object|Iterable|Duration|DateTime|Widget|BuildContext|State|StatelessWidget|StatefulWidget",
                          preproc: nil, attr: #"@[A-Za-z_]\w*"#, rawStrings: true)
         default:
-            return []
+            return extraRules(for: language)
         }
     }
 }
