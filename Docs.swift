@@ -106,8 +106,10 @@ enum DocsCatalog {
             Topic(title: "6. File và xử lý lỗi",      file: "docs-py-06-file-loi",      symbol: "6.circle"),
             Topic(title: "7. Thư viện chuẩn", file: "docs-py-07-thu-vien",     symbol: "7.circle")
         ]),
-        Group(title: "Bảng, biểu đồ", summary: "Bảng tính, công thức, biểu đồ, nhập/xuất Excel", symbol: "tablecells", topics: [
-            Topic(title: "Dự án Bảng, biểu đồ",       file: "docs-26-bang-bieu-do",     symbol: "tablecells")
+        Group(title: "Bảng tính, biểu đồ, văn bản", summary: "Bảng kiểu Excel, biểu đồ, soạn văn bản kiểu Word", symbol: "tablecells", topics: [
+            Topic(title: "Dự án Bảng tính",           file: "docs-26-bang-bieu-do",     symbol: "tablecells"),
+            Topic(title: "Dự án Biểu đồ",             file: "docs-27-bieu-do",          symbol: "chart.xyaxis.line"),
+            Topic(title: "Dự án Văn bản (Word)",      file: "docs-28-van-ban",          symbol: "doc.richtext")
         ]),
         Group(title: "C2o (2oLang, .2o)", summary: "Ngôn ngữ nhẹ biên dịch ra arm64 chạy ngay", symbol: "shippingbox", topics: [
             Topic(title: "Dự án C2o trong Catnip",    file: "docs-25-twoolang",         symbol: "shippingbox"),

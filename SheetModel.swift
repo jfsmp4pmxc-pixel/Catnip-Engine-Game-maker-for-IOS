@@ -342,6 +342,13 @@ struct Workbook: Codable, Equatable {
     }
 
     /// Bảng mẫu: doanh số theo tháng, công thức tổng/trung bình/tăng trưởng, định dạng và 2 biểu đồ.
+    /// Mẫu cho dự án Bảng tính (không có biểu đồ).
+    static func sampleTable() -> Workbook {
+        var w = sample()
+        for i in w.sheets.indices { w.sheets[i].charts = [] }
+        return w
+    }
+
     static func sample() -> Workbook {
         var s = SheetData(name: "Doanh số")
         let head = ["Tháng", "Hà Nội", "Đà Nẵng", "TP.HCM", "Tổng", "Tăng trưởng"]

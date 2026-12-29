@@ -79,6 +79,9 @@ final class SheetKeyBar: UIView {
 
 final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextFieldDelegate, UIGestureRecognizerDelegate,
                                  UIColorPickerViewControllerDelegate, UIContextMenuInteractionDelegate {
+    enum Mode { case sheet, data }
+    /// .sheet = dự án Bảng tính; .data = lưới dữ liệu nhúng trong dự án Biểu đồ (không vẽ biểu đồ nổi trên lưới).
+    let mode: Mode
     let project: String
     let doc: SheetDocument
     let layout = SheetLayout()
@@ -126,9 +129,10 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     private var chartPanMode = 0   // 1 = di chuyển, 2 = đổi cỡ
     private var chartStart = CGRect.zero
 
-    init(project: String) {
+    init(project: String, doc: SheetDocument? = nil, mode: Mode = .sheet) {
         self.project = project
-        self.doc = SheetDocument(project: project)
+        self.doc = doc ?? SheetDocument(project: project)
+        self.mode = mode
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -177,7 +181,11 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis.circle"), menu: UIMenu(children: [
             UIDeferredMenuElement.uncached { [weak self] done in done(self?.moreMenuItems() ?? []) }
         ]))
-        navigationItem.rightBarButtonItems = [more, chartItem, redoItem, undoItem]
+        switch mode {
+        case .sheet: navigationItem.rightBarButtonItems = [more, redoItem, undoItem]
+        case .data:  navigationItem.rightBarButtonItems = []
+        }
+        _ = chartItem
     }
 
     @objc private func undoTapped() { if isEditingCell { cancelEdit() }; doc.undo() }
@@ -464,6 +472,11 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     // MARK: biểu đồ nổi
 
     func layoutCharts() {
+        if mode == .data {
+            for (_, v) in chartViews { v.removeFromSuperview() }
+            chartViews = [:]
+            return
+        }
         let sh = doc.sheet
         let ids = Set(sh.charts.map { $0.id })
         for (id, v) in chartViews where !ids.contains(id) { v.removeFromSuperview(); chartViews[id] = nil }

@@ -401,6 +401,8 @@ func makeProjectViewController(_ project: String) -> UIViewController {
     switch ProjectStore.shared.kind(of: project) {
     case .catnip: return EngineViewController(project: project)
     case .sheet:  return SheetViewController(project: project)
+    case .chart:  return ChartProjectViewController(project: project)
+    case .word:   return WordViewController(project: project)
     default:      return EditorViewController(project: project)
     }
 }

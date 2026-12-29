@@ -1,6 +1,6 @@
-# Dự án "Bảng, biểu đồ"
+# Dự án "Bảng tính"
 
-Loại dự án này là một bảng tính kiểu Excel ngay trong Catnip: nhiều trang, công thức, định dạng, biểu đồ, nhập/xuất CSV và Excel. Dữ liệu lưu trong file `sheet.cnsheet` (JSON) ở thư mục dự án, nên xem được trong app Tệp và đẩy lên GitHub như file thường.
+Loại dự án này là một bảng tính kiểu Excel ngay trong Catnip: nhiều trang, công thức, định dạng, lọc, sắp xếp, nhập/xuất CSV và Excel. Muốn vẽ biểu đồ từ dữ liệu, dùng loại dự án **Biểu đồ** (chương 27). Dữ liệu lưu trong file `sheet.cnsheet` (JSON) ở thư mục dự án, nên xem được trong app Tệp và đẩy lên GitHub như file thường.
 
 ## Thao tác cơ bản
 
@@ -40,25 +40,17 @@ Bắt đầu bằng `=`. Ví dụ:
 
 ## Dữ liệu
 
-Sắp xếp A→Z / Z→A (tự nhận hàng tiêu đề), lọc cột, tìm và thay thế, điền xuống/sang phải (sao chép hoặc chuỗi số, ngày, `Q1→Q2`), dán đặc biệt (giá trị, định dạng, hoán vị), thống kê mô tả vùng chọn, và **bảng tổng hợp (Pivot)** tạo ra một trang mới kèm biểu đồ (tĩnh, không tự cập nhật).
-
-## Biểu đồ
-
-Chọn vùng rồi chọn "Thêm biểu đồ từ vùng chọn". Các loại: cột, thanh ngang, đường, vùng, tròn, vành khuyên, phân tán (XY), bong bóng, radar, histogram, kết hợp cột + đường, thác nước, đồng hồ đo.
-
-- Chạm biểu đồ để chọn, kéo để dời, kéo góc để đổi cỡ, nhấn giữ để mở menu (sửa, xoá, xuất ảnh PNG).
-- Trong màn hình sửa: vùng dữ liệu (nhiều khối cách nhau bằng dấu phẩy, ví dụ `A1:A7,E1:E7`), hàng đầu là tên chuỗi, cột đầu là nhãn, mỗi hàng là một chuỗi, xếp chồng/100%, đường xu hướng, đường cong mượt, nhãn giá trị, chú giải (vị trí), tên trục, thang log, min/max, bảng màu.
-- Biểu đồ tự cập nhật khi dữ liệu đổi.
+Sắp xếp A→Z / Z→A (tự nhận hàng tiêu đề), lọc cột, tìm và thay thế, điền xuống/sang phải (sao chép hoặc chuỗi số, ngày, `Q1→Q2`), dán đặc biệt (giá trị, định dạng, hoán vị), thống kê mô tả vùng chọn, và **bảng tổng hợp (Pivot)** tạo ra một trang mới (tĩnh, không tự cập nhật).
 
 ## Nhập và xuất
 
 ⋯ → Nhập / xuất:
 
 - Nhập: CSV, TSV (tự nhận dấu phân cách), JSON (mảng đối tượng hoặc mảng mảng), Excel `.xlsx` (công thức, gộp ô, độ rộng cột).
-- Xuất trang: CSV, TSV, Markdown, HTML, JSON, PDF (kèm biểu đồ). Xuất cả sổ: Excel `.xlsx` (giữ công thức, định dạng, gộp ô, cố định hàng/cột).
+- Xuất trang: CSV, TSV, Markdown, HTML, JSON, PDF. Xuất cả sổ: Excel `.xlsx` (giữ công thức, định dạng, gộp ô, cố định hàng/cột).
 
 ## Giới hạn hiện tại
 
 - Tối đa 5000 hàng × 200 cột mỗi trang.
-- File `.xlsx` xuất ra chưa chứa biểu đồ và định dạng có điều kiện.
+- File `.xlsx` xuất ra chưa chứa định dạng có điều kiện.
 - Bảng tổng hợp là kết quả tĩnh. Không có macro, mảng động (`FILTER`, `SORT`…) hay ảnh trong ô.
