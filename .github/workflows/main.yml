@@ -3,6 +3,23 @@ name: Build iOS IPA (unsigned, manual)
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "Runner chạy build (nếu hàng chờ lâu thì đổi loại khác). Build iOS cần macOS; ubuntu chỉ để thử, sẽ dừng ngay"
+        required: true
+        default: "macos-17"
+        type: choice
+        options:
+          - macos-17
+          - macos-16
+          - macos-15
+          - macos-15-intel
+          - macos-14
+          - ubuntu-latest
+      runner_custom:
+        description: "Tên runner tự nhập (ví dụ macos-26, macos-15-large). Để trống = dùng mục Runner ở trên"
+        required: false
+        default: ""
+        type: string
       marketing_version:
         description: "CFBundleShortVersionString"
         required: true
@@ -53,7 +70,7 @@ on:
 jobs:
   build-ipa:
     name: Build unsigned IPA
-    runs-on: macos-17
+    runs-on: ${{ inputs.runner_custom != '' && inputs.runner_custom || inputs.runner }}
 
     env:
       SCHEME: Catnip
@@ -77,6 +94,14 @@ jobs:
       HOMEBREW_NO_ENV_HINTS: "1"
 
     steps:
+      - name: Kiểm tra runner
+        run: |
+          echo "Runner: ${{ runner.os }} / ${{ runner.arch }} (${{ inputs.runner_custom != '' && inputs.runner_custom || inputs.runner }})"
+          if [ "${{ runner.os }}" != "macOS" ]; then
+            echo "::error::Build IPA cần macOS (Xcode, xcodebuild, SDK iOS). Runner Linux/Windows không build được: hãy chọn macos-*."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
 
