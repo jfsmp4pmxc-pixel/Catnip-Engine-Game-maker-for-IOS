@@ -53,7 +53,7 @@ on:
 jobs:
   build-ipa:
     name: Build unsigned IPA
-    runs-on: macos-15
+    runs-on: macos-17
 
     env:
       SCHEME: Catnip
