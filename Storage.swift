@@ -218,7 +218,7 @@ struct FileEntry {
 // MARK: - Project kind
 
 enum ProjectKind: String, Codable, CaseIterable {
-    case love, scratch, python, twoObj, catnip, ui, cpp, java
+    case love, scratch, python, twoObj, catnip, ui, cpp, java, sheet
 
     var displayName: String {
         switch self {
@@ -230,6 +230,7 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .ui:      return "UI"
         case .cpp:     return "C++"
         case .java:    return "Java"
+        case .sheet:   return "Bảng, biểu đồ"
         }
     }
 
@@ -240,6 +241,7 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .ui:      return "Giao diện SwiftUI, xem trước tương tác được"
         case .cpp:     return "C++ chạy bằng Clang++ trong app (CLI, console, SDL3)"
         case .java:    return "Soạn code Java (tô màu cú pháp) và học qua hướng dẫn; chưa có nút Chạy"
+        case .sheet:   return "Bảng tính kiểu Excel: công thức, định dạng, biểu đồ, nhập/xuất CSV và xlsx"
         case .python:  return "Python chạy trong shell iSH (CLI); đồ hoạ native đang làm"
         case .twoObj:  return "C2o (Catnip 2oLang, .2o) biên dịch ra mã arm64 và chạy ngay trong app"
         case .catnip:  return "Game engine trực quan: cảnh, đối tượng, thuộc tính, tối ưu cho cảm ứng (đang phát triển)"
@@ -256,11 +258,12 @@ enum ProjectKind: String, Codable, CaseIterable {
         case .ui:      return "rectangle.on.rectangle"
         case .cpp:     return "terminal"
         case .java:    return "cup.and.saucer.fill"
+        case .sheet:   return "tablecells"
         }
     }
 
     /// Chỉ LÖVE và dự án thường dùng được; các loại còn lại là "coming soon".
-    var isAvailable: Bool { self == .love || self == .catnip || self == .scratch || self == .ui || self == .cpp || self == .python || self == .twoObj || self == .java }
+    var isAvailable: Bool { self == .love || self == .catnip || self == .scratch || self == .ui || self == .cpp || self == .python || self == .twoObj || self == .java || self == .sheet }
     /// Chỉ dự án LÖVE mới có nút Chạy.
     var canRun: Bool { self == .love || self == .cpp || self == .python || self == .twoObj }
     /// Dự án UI có nút Preview (thay cho Chạy).
@@ -405,6 +408,8 @@ final class ProjectStore {
                 try JavaTemplate.main.write(to: url.appendingPathComponent("Main.java"), atomically: true, encoding: .utf8)
             case .catnip:
                 EngineSceneStore.save(EngineScene.makeDefault(), project: n)
+            case .sheet:
+                SheetStore.save(Workbook.sample(), project: n)
             }
         } catch {
             throw StoreError.io(error.localizedDescription)

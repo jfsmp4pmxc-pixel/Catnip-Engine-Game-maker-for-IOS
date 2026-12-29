@@ -398,5 +398,9 @@ final class EngineViewController: UIViewController {
 
 /// Mở dự án đúng trình soạn theo loại: Catnip Engine có giao diện riêng, còn lại là trình soạn code.
 func makeProjectViewController(_ project: String) -> UIViewController {
-    ProjectStore.shared.kind(of: project) == .catnip ? EngineViewController(project: project) : EditorViewController(project: project)
+    switch ProjectStore.shared.kind(of: project) {
+    case .catnip: return EngineViewController(project: project)
+    case .sheet:  return SheetViewController(project: project)
+    default:      return EditorViewController(project: project)
+    }
 }
