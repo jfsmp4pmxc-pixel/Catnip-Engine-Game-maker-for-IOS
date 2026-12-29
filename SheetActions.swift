@@ -32,7 +32,7 @@ extension SheetViewController {
     // MARK: định dạng
 
     func applyFormat(_ body: @escaping (inout CellFormat) -> Void) {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let g = sel
         doc.beginChange()
         doc.mutateSheet { sh in
@@ -48,7 +48,7 @@ extension SheetViewController {
     }
 
     func changeDecimals(_ d: Int) {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let g = sel
         doc.beginChange()
         doc.mutateSheet { sh in
@@ -73,7 +73,7 @@ extension SheetViewController {
     func clearFormats() { applyFormat { f in f = CellFormat() } }
 
     func clearContents() {
-        if editing { cancelEdit() }
+        if isEditingCell { cancelEdit() }
         let g = sel
         doc.beginChange()
         doc.mutateSheet { sh in
@@ -86,7 +86,7 @@ extension SheetViewController {
     // MARK: sao chép / dán
 
     func copySel(cut: Bool) {
-        if editing { return }
+        if isEditingCell { return }
         var grid: [[SheetCell?]] = []
         var lines: [String] = []
         let sh = doc.sheet
@@ -111,7 +111,7 @@ extension SheetViewController {
     }
 
     func paste(_ mode: PasteMode) {
-        if editing { cancelEdit() }
+        if isEditingCell { cancelEdit() }
         let dest = CellRef(r: sel.r0, c: sel.c0)
         var source: [[SheetCell?]] = []
         var origin = dest
@@ -170,7 +170,7 @@ extension SheetViewController {
     // MARK: điền
 
     func fillCopy(down: Bool) {
-        if editing { cancelEdit() }
+        if isEditingCell { cancelEdit() }
         guard (down && sel.rows > 1) || (!down && sel.cols > 1) else { return }
         let g = sel
         doc.beginChange()
@@ -199,7 +199,7 @@ extension SheetViewController {
 
     /// Điền chuỗi: số tăng đều (theo 2 ô đầu), ngày, chữ có số cuối ("Q1" → "Q2"), công thức dịch tham chiếu.
     func fillSeries(down: Bool) {
-        if editing { cancelEdit() }
+        if isEditingCell { cancelEdit() }
         let g = sel
         guard (down && g.rows > 1) || (!down && g.cols > 1) else { return }
         let calc = doc.calc, si = doc.activeIndex
@@ -262,7 +262,7 @@ extension SheetViewController {
     }
 
     func sortSel(asc: Bool) {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         var rg = sel
         if sel.isSingle {
             guard let u = doc.sheet.usedRange else { return }
@@ -302,7 +302,7 @@ extension SheetViewController {
     // MARK: lọc
 
     func filterColumn() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let col = active.c
         let ac = UIAlertController(title: "Lọc cột \(SheetRef.colName(col))", message: nil, preferredStyle: .actionSheet)
         let withText: [(String, String)] = [("contains", "Chứa chữ…"), ("eq", "Bằng…"), ("ne", "Khác…"), ("gt", "Lớn hơn…"), ("lt", "Nhỏ hơn…"), ("ge", "Lớn hơn hoặc bằng…"), ("le", "Nhỏ hơn hoặc bằng…")]
@@ -387,7 +387,7 @@ extension SheetViewController {
     }
 
     func restructure(isRow: Bool, at k: Int, count n: Int, delete: Bool) {
-        if editing { cancelEdit() }
+        if isEditingCell { cancelEdit() }
         doc.beginChange()
         doc.mutateSheet { sh in
             func map(_ i: Int) -> Int? {
@@ -474,7 +474,7 @@ extension SheetViewController {
     // MARK: gộp ô, cố định
 
     func toggleMerge() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let sh = doc.sheet
         let g = sel
         let hit = sh.merges.filter { m in
@@ -501,7 +501,7 @@ extension SheetViewController {
     // MARK: trang tính
 
     func addSheet() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         var n = doc.book.sheets.count + 1
         while doc.book.sheetIndex(named: "Trang \(n)") != nil { n += 1 }
         doc.beginChange()
@@ -752,7 +752,7 @@ extension SheetViewController {
     }
 
     func addChart(_ kind: ChartKind) {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         var g = sel
         if sel.isSingle, let u = doc.sheet.usedRange { g = u }
         var spec = ChartSpec()

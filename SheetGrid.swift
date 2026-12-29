@@ -381,7 +381,7 @@ final class SheetCanvas: UIView {
         ctx.setLineWidth(2.2)
         ctx.stroke(activeRect.insetBy(dx: 1.1, dy: 1.1))
         // tay nắm kéo rộng vùng chọn
-        if !vc.editing {
+        if !vc.isEditingCell {
             for p in [CGPoint(x: sr.minX, y: sr.minY), CGPoint(x: sr.maxX, y: sr.maxY)] {
                 let o = CGRect(x: p.x - 5.5, y: p.y - 5.5, width: 11, height: 11)
                 UIColor.white.setFill(); ctx.fillEllipse(in: o)

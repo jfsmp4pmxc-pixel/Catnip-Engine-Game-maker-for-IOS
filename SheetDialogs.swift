@@ -208,7 +208,7 @@ final class SheetCondListViewController: UITableViewController {
 
 extension SheetViewController {
     func openCondEditor() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let nav = UINavigationController(rootViewController: SheetCondListViewController(host: self))
         nav.viewControllers.first?.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak nav] _ in nav?.dismiss(animated: true) })
         present(nav, animated: true)
@@ -217,7 +217,7 @@ extension SheetViewController {
     // MARK: tìm / thay thế
 
     func showFind() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let ac = UIAlertController(title: "Tìm và thay thế", message: "Tìm trong chữ hiển thị của ô (không phân biệt hoa thường).", preferredStyle: .alert)
         ac.addTextField { $0.placeholder = "Tìm"; $0.text = self.lastFind; $0.autocorrectionType = .no; $0.autocapitalizationType = .none }
         ac.addTextField { $0.placeholder = "Thay bằng"; $0.text = self.lastReplace; $0.autocorrectionType = .no; $0.autocapitalizationType = .none }
@@ -289,7 +289,7 @@ extension SheetViewController {
     // MARK: bảng tổng hợp
 
     func makePivot() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         var g = sel
         if sel.isSingle, let u = doc.sheet.usedRange { g = u }
         guard g.rows >= 2, g.cols >= 2 else { present(simpleAlert("Cần vùng dữ liệu", "Chọn vùng có hàng tiêu đề và ít nhất 2 cột, 2 hàng."), animated: true); return }

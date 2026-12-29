@@ -84,7 +84,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     let layout = SheetLayout()
     var active = CellRef(r: 0, c: 0)
     var sel = CellRange(CellRef(r: 0, c: 0))
-    var editing = false
+    var isEditingCell = false
     var editOriginal = ""
     var suppressCommit = false
     var lastFind = ""
@@ -157,7 +157,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         doc.flush()
     }
 
@@ -180,8 +180,8 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
         navigationItem.rightBarButtonItems = [more, chartItem, redoItem, undoItem]
     }
 
-    @objc private func undoTapped() { if editing { cancelEdit() }; doc.undo() }
-    @objc private func redoTapped() { if editing { cancelEdit() }; doc.redo() }
+    @objc private func undoTapped() { if isEditingCell { cancelEdit() }; doc.undo() }
+    @objc private func redoTapped() { if isEditingCell { cancelEdit() }; doc.redo() }
 
     private func buildFormulaBar() {
         let bar = UIView()
@@ -331,32 +331,32 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
         ])
         func sep() { let v = UIView(); v.backgroundColor = .separator; v.translatesAutoresizingMaskIntoConstraints = false; v.widthAnchor.constraint(equalToConstant: 1).isActive = true; v.heightAnchor.constraint(equalToConstant: 22).isActive = true; stack.addArrangedSubview(v) }
         stack.addArrangedSubview(fbutton(title: "B", bold: true) { [weak self] in self?.toggleFormat { $0.b } set: { $0.b = $1 } })
-        let it = fbutton(symbol: "italic") { [weak self] in self?.toggleFormat { $0.i } set: { $0.i = $1 } }
+        let it = fbutton("italic") { [weak self] in self?.toggleFormat { $0.i } set: { $0.i = $1 } }
         stack.addArrangedSubview(it)
-        stack.addArrangedSubview(fbutton(symbol: "underline") { [weak self] in self?.toggleFormat { $0.u } set: { $0.u = $1 } })
-        stack.addArrangedSubview(fbutton(symbol: "strikethrough") { [weak self] in self?.toggleFormat { $0.s } set: { $0.s = $1 } })
+        stack.addArrangedSubview(fbutton("underline") { [weak self] in self?.toggleFormat { $0.u } set: { $0.u = $1 } })
+        stack.addArrangedSubview(fbutton("strikethrough") { [weak self] in self?.toggleFormat { $0.s } set: { $0.s = $1 } })
         sep()
-        stack.addArrangedSubview(fbutton(symbol: "text.alignleft") { [weak self] in self?.applyFormat { $0.al = 1 } })
-        stack.addArrangedSubview(fbutton(symbol: "text.aligncenter") { [weak self] in self?.applyFormat { $0.al = 2 } })
-        stack.addArrangedSubview(fbutton(symbol: "text.alignright") { [weak self] in self?.applyFormat { $0.al = 3 } })
-        stack.addArrangedSubview(fbutton(symbol: "arrow.turn.down.left") { [weak self] in self?.toggleFormat { $0.wrap } set: { $0.wrap = $1 } })
+        stack.addArrangedSubview(fbutton("text.alignleft") { [weak self] in self?.applyFormat { $0.al = 1 } })
+        stack.addArrangedSubview(fbutton("text.aligncenter") { [weak self] in self?.applyFormat { $0.al = 2 } })
+        stack.addArrangedSubview(fbutton("text.alignright") { [weak self] in self?.applyFormat { $0.al = 3 } })
+        stack.addArrangedSubview(fbutton("arrow.turn.down.left") { [weak self] in self?.toggleFormat { $0.wrap } set: { $0.wrap = $1 } })
         sep()
-        stack.addArrangedSubview(fbutton(symbol: "paintbucket") { [weak self] in self?.pickColor(.fill) })
-        stack.addArrangedSubview(fbutton(symbol: "character") { [weak self] in self?.pickColor(.text) })
+        stack.addArrangedSubview(fbutton("paintbucket") { [weak self] in self?.pickColor(.fill) })
+        stack.addArrangedSubview(fbutton("character") { [weak self] in self?.pickColor(.text) })
         stack.addArrangedSubview(borderMenuButton())
         sep()
         stack.addArrangedSubview(numberFormatButton())
         stack.addArrangedSubview(fbutton(title: "−.0") { [weak self] in self?.changeDecimals(-1) })
         stack.addArrangedSubview(fbutton(title: "+.0") { [weak self] in self?.changeDecimals(1) })
         sep()
-        stack.addArrangedSubview(fbutton(symbol: "textformat.size.smaller") { [weak self] in self?.changeFontSize(-1) })
-        stack.addArrangedSubview(fbutton(symbol: "textformat.size.larger") { [weak self] in self?.changeFontSize(1) })
-        stack.addArrangedSubview(fbutton(symbol: "rectangle.split.2x1") { [weak self] in self?.toggleMerge() })
-        stack.addArrangedSubview(fbutton(symbol: "eraser") { [weak self] in self?.clearFormats() })
+        stack.addArrangedSubview(fbutton("textformat.size.smaller") { [weak self] in self?.changeFontSize(-1) })
+        stack.addArrangedSubview(fbutton("textformat.size.larger") { [weak self] in self?.changeFontSize(1) })
+        stack.addArrangedSubview(fbutton("rectangle.split.2x1") { [weak self] in self?.toggleMerge() })
+        stack.addArrangedSubview(fbutton("eraser") { [weak self] in self?.clearFormats() })
     }
 
     private func borderMenuButton() -> UIButton {
-        let b = fbutton(symbol: "squareshape.split.2x2") {}
+        let b = fbutton("squareshape.split.2x2") {}
         func item(_ t: String, _ v: Int) -> UIAction { UIAction(title: t) { [weak self] _ in self?.applyFormat { $0.bd = v == 0 ? nil : v } } }
         b.menu = UIMenu(children: [item("Viền tất cả", 1), item("Viền dưới", 2), item("Viền trên", 3), item("Viền trái", 4), item("Viền phải", 5), item("Không viền", 0)])
         b.showsMenuAsPrimaryAction = true
@@ -387,7 +387,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
             b.configuration = cfg
             b.addAction(UIAction { [weak self] _ in
                 guard let self = self else { return }
-                if self.editing { self.commitEdit(move: false) }
+                if self.isEditingCell { self.commitEdit(move: false) }
                 self.doc.setActive(i)
             }, for: .touchUpInside)
             b.menu = tabMenu(i)
@@ -415,14 +415,14 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
             sel = CellRange(active)
             selectedChartID = nil
             scroll.contentOffset = .zero
-            if editing { editing = false; formulaField.resignFirstResponder() }
+            if isEditingCell { isEditingCell = false; formulaField.resignFirstResponder() }
         }
         relayout()
         undoItem?.isEnabled = doc.canUndo
         redoItem?.isEnabled = doc.canRedo
         rebuildTabs()
         nameLabel.text = sel.a1
-        if !editing { refreshFormulaField() }
+        if !isEditingCell { refreshFormulaField() }
         updateStatus()
     }
 
@@ -498,7 +498,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
 
     @objc private func chartTap(_ g: UITapGestureRecognizer) {
         guard let id = chartID(of: g.view) else { return }
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         selectedChartID = selectedChartID == id ? nil : id
         layoutCharts()
     }
@@ -564,7 +564,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
 
     func selectionChanged() {
         nameLabel.text = sel.a1
-        if !editing { refreshFormulaField() }
+        if !isEditingCell { refreshFormulaField() }
         updateStatus()
         redrawGrid()
     }
@@ -646,8 +646,8 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     }
 
     func textFieldDidBeginEditing(_ tf: UITextField) {
-        if !editing {
-            editing = true
+        if !isEditingCell {
+            isEditingCell = true
             editOriginal = doc.sheet.raw(active.r, active.c)
         }
         okButton.isHidden = false
@@ -662,19 +662,19 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     }
 
     func textFieldDidEndEditing(_ tf: UITextField) {
-        if editing && !suppressCommit { commitEdit(move: false) }
+        if isEditingCell && !suppressCommit { commitEdit(move: false) }
     }
 
     func beginEdit(initial: String? = nil) {
-        editing = true
+        isEditingCell = true
         editOriginal = doc.sheet.raw(active.r, active.c)
         if let s = initial { formulaField.text = s }
         formulaField.becomeFirstResponder()
     }
 
     func commitEdit(move: Bool) {
-        guard editing else { return }
-        editing = false
+        guard isEditingCell else { return }
+        isEditingCell = false
         let text = formulaField.text ?? ""
         formulaField.resignFirstResponder()
         okButton.isHidden = true; cancelButton.isHidden = true
@@ -688,8 +688,8 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     }
 
     func cancelEdit() {
-        guard editing else { return }
-        editing = false
+        guard isEditingCell else { return }
+        isEditingCell = false
         formulaField.resignFirstResponder()
         refreshFormulaField()
         redrawGrid()
@@ -752,8 +752,8 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
     }
 
     func showFunctionPicker() {
-        if !editing {
-            editing = true
+        if !isEditingCell {
+            isEditingCell = true
             editOriginal = doc.sheet.raw(active.r, active.c)
         }
         if formulaField.text?.hasPrefix("=") != true { formulaField.text = "=" }
@@ -811,7 +811,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
             let bottom = L.screenY(r) + (L.rowY[r + 1] - L.rowY[r])
             if abs(p.y - bottom) < 12 { return .resizeRow(r) }
         }
-        if !editing {
+        if !isEditingCell {
             let sr = L.rangeRect(sel)
             if hypot(p.x - sr.maxX, p.y - sr.maxY) < 26 { return .extendBR }
             if hypot(p.x - sr.minX, p.y - sr.minY) < 26 && !sel.isSingle { return .extendTL }
@@ -860,7 +860,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
         case .ended, .cancelled, .failed:
             scroll.isScrollEnabled = true
             panMode = .none
-            if !editing { refreshFormulaField() }
+            if !isEditingCell { refreshFormulaField() }
             redrawGrid()
         default: break
         }
@@ -870,12 +870,12 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
         let p = g.location(in: cells)
         let L = layout
         if p.x < L.hw && p.y < L.hh {
-            if editing { commitEdit(move: false) }
+            if isEditingCell { commitEdit(move: false) }
             selectRange(CellRange(r0: 0, c0: 0, r1: max(0, (doc.sheet.usedRange?.r1 ?? 0)), c1: max(0, (doc.sheet.usedRange?.c1 ?? 0))))
             return
         }
         if p.y < L.hh {
-            if editing { commitEdit(move: false) }
+            if isEditingCell { commitEdit(move: false) }
             let c = L.colAt(p.x)
             let lastRow = max(0, doc.sheet.usedRange?.r1 ?? 0)
             if sel.c0 == c && sel.c1 == c && sel.r0 == 0 && sel.r1 == lastRow { showColumnMenu(c, from: p); return }
@@ -883,7 +883,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
             return
         }
         if p.x < L.hw {
-            if editing { commitEdit(move: false) }
+            if isEditingCell { commitEdit(move: false) }
             let r = L.rowAt(p.y)
             let lastCol = max(0, doc.sheet.usedRange?.c1 ?? 0)
             if sel.r0 == r && sel.r1 == r && sel.c0 == 0 && sel.c1 == lastCol { showRowMenu(r, from: p); return }
@@ -891,7 +891,7 @@ final class SheetViewController: UIViewController, UIScrollViewDelegate, UITextF
             return
         }
         let ref = CellRef(r: L.rowAt(p.y), c: L.colAt(p.x))
-        if editing {
+        if isEditingCell {
             if pointModeActive() {
                 formulaField.insertText(SheetRef.name(ref.r, ref.c))
                 return

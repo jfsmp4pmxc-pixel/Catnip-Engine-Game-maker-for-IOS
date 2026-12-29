@@ -87,17 +87,23 @@ enum MiniZip {
             let nameBytes = Array(name.utf8)
             let crc = crc32(data)
             let offset = out.count
-            var local: [UInt8] = [0x50, 0x4B, 0x03, 0x04] + le16(20) + le16(0x0800) + le16(0) + le16(0) + le16(0x21)
-            local += le32(crc) + le32(UInt32(data.count)) + le32(UInt32(data.count)) + le16(nameBytes.count) + le16(0)
+            var local: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
+            local += le16(20); local += le16(0x0800); local += le16(0); local += le16(0); local += le16(0x21)
+            local += le32(crc); local += le32(UInt32(data.count)); local += le32(UInt32(data.count))
+            local += le16(nameBytes.count); local += le16(0)
             out.append(contentsOf: local); out.append(contentsOf: nameBytes); out.append(data)
-            var cd: [UInt8] = [0x50, 0x4B, 0x01, 0x02] + le16(20) + le16(20) + le16(0x0800) + le16(0) + le16(0) + le16(0x21)
-            cd += le32(crc) + le32(UInt32(data.count)) + le32(UInt32(data.count)) + le16(nameBytes.count) + le16(0) + le16(0) + le16(0) + le16(0) + le32(0) + le32(UInt32(offset))
+            var cd: [UInt8] = [0x50, 0x4B, 0x01, 0x02]
+            cd += le16(20); cd += le16(20); cd += le16(0x0800); cd += le16(0); cd += le16(0); cd += le16(0x21)
+            cd += le32(crc); cd += le32(UInt32(data.count)); cd += le32(UInt32(data.count))
+            cd += le16(nameBytes.count); cd += le16(0); cd += le16(0); cd += le16(0); cd += le16(0)
+            cd += le32(0); cd += le32(UInt32(offset))
             central.append(contentsOf: cd); central.append(contentsOf: nameBytes)
         }
         let cdOffset = out.count
         out.append(central)
-        var end: [UInt8] = [0x50, 0x4B, 0x05, 0x06] + le16(0) + le16(0) + le16(files.count) + le16(files.count)
-        end += le32(UInt32(central.count)) + le32(UInt32(cdOffset)) + le16(0)
+        var end: [UInt8] = [0x50, 0x4B, 0x05, 0x06]
+        end += le16(0); end += le16(0); end += le16(files.count); end += le16(files.count)
+        end += le32(UInt32(central.count)); end += le32(UInt32(cdOffset)); end += le16(0)
         out.append(contentsOf: end)
         return out
     }
@@ -433,7 +439,7 @@ enum SheetExportKind { case csv, tsv, markdown, html, json, xlsx, pdf }
 
 extension SheetViewController: UIDocumentPickerDelegate {
     func importFile() {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         var types: [UTType] = [.commaSeparatedText, .tabSeparatedText, .plainText, .text, .json]
         if let x = UTType(filenameExtension: "xlsx") { types.append(x) }
         if let t = UTType(filenameExtension: "tsv") { types.append(t) }
@@ -502,7 +508,7 @@ extension SheetViewController: UIDocumentPickerDelegate {
     // MARK: xuất
 
     func export(_ kind: SheetExportKind) {
-        if editing { commitEdit(move: false) }
+        if isEditingCell { commitEdit(move: false) }
         let calc = doc.calc, si = doc.activeIndex
         let sh = doc.sheet
         let base = (sh.name.isEmpty ? project : project + "-" + sh.name).replacingOccurrences(of: "/", with: "-")
